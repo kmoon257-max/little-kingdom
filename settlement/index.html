@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#203b30">
+  <meta name="description" content="세 가구의 첫 겨울을 준비하는 정착지 경영 실험판.">
+  <title>작은 왕국의 헌법 · 정착지 실험판</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="site-header">
+    <div class="wrap masthead">
+      <div class="brand"><span class="seal" aria-hidden="true">❧</span><span>작은 왕국의 헌법<small>정착지 실험판 v0.2</small></span></div>
+      <button class="button quiet" type="button" id="open-save">저장 및 불러오기</button>
+    </div>
+  </header>
+  <main class="wrap" id="main"></main>
+  <div class="live" id="live" role="status" aria-live="polite"></div>
+  <footer class="wrap footer"><a href="../">왕국 버전으로 돌아가기 <span aria-hidden="true">↗</span></a><span>한 턴은 한 계절입니다.</span></footer>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <div class="dialog-heading"><h2 id="save-title">저장 및 불러오기</h2><form method="dialog"><button class="button quiet" aria-label="닫기">닫기</button></form></div>
+    <p>계획을 바꾸거나 계절을 마치면 이 브라우저에 자동으로 저장합니다.</p>
+    <div class="save-actions">
+      <button class="button quiet" type="button" data-save="save">지금 저장</button>
+      <button class="button quiet" type="button" data-save="load">브라우저 저장 불러오기</button>
+      <button class="button quiet" type="button" data-save="export">파일 내보내기</button>
+      <button class="button quiet" type="button" data-save="import">파일 불러오기</button>
+      <button class="button quiet" type="button" data-save="restart">처음부터 시작</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+    <p id="save-message" role="status"></p>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">현재 정착지를 바꿀까요?</h2>
+    <p id="confirm-text"></p>
+    <form method="dialog" class="confirm-actions">
+      <button class="button quiet" value="cancel" autofocus>취소</button>
+      <button class="button primary" value="yes">계속</button>
+    </form>
+  </dialog>
+</body>
+</html>
