@@ -1,4 +1,4 @@
-export const VERSION = 1;
+export const VERSION = 2;
 export const ORDER = ['farmer', 'artisan', 'merchant', 'landlord'];
 export const GOODS = ['food', 'wares'];
 
@@ -73,6 +73,6 @@ export const LABOR_LAWS = {
 
 export const RELIEF_LAWS = {
   off: ['지원 중단', '국고를 구휼에 사용하지 않습니다.'],
-  targeted: ['빈곤 가구 지원', `재산이 ${RULES.reliefBelowCash}닢 미만이고 기본 소비를 충족하지 못한 가구에 최대 ${RULES.reliefPerHousehold.targeted}닢을 지원합니다.`],
-  broad: ['확대 지원', `재산이 ${RULES.reliefBelowCash}닢 미만인 가구에 최대 ${RULES.reliefPerHousehold.broad}닢을 지원합니다. 계절 예산과 국고 잔액을 적용합니다.`],
+  targeted: ['빈곤 가구 지원', `세금과 임대료 정산 후 보유 현금이 ${RULES.reliefBelowCash}닢 미만이고 식량이나 생활 물품 소비가 부족한 가구에 최대 ${RULES.reliefPerHousehold.targeted}닢을 지급합니다. 예산 및 국고 한도를 적용합니다.`],
+  broad: ['확대 지원', `세금과 임대료 정산 후 보유 현금이 ${RULES.reliefBelowCash}닢 미만인 가구에 최대 ${RULES.reliefPerHousehold.broad}닢을 지급합니다. 예산 및 국고 한도를 적용합니다.`],
 };

@@ -7,12 +7,12 @@ const sum = (items, value) => items.reduce((total, item) => total + value(item),
 const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
 const goodsCounter = () => ({ food: 0, wares: 0 });
 const workAccount = () => ({ sales: 0, wholesale: 0, purchases: 0, rentIn: 0, rentOut: 0, tax: 0, aid: 0, savings: 0 });
-const need = (house, good) => house.members * (good === 'food' ? RULES.foodPerPerson : RULES.waresPerPerson);
+export const need = (house, good) => house.members * (good === 'food' ? RULES.foodPerPerson : RULES.waresPerPerson);
 const surplus = (house, good) => Math.max(0, house.stock[good] - need(house, good));
 const deficit = (house, good) => Math.max(0, need(house, good) - house.stock[good]);
-const levelOf = (house) => {
+export const levelOf = (house, cash = house.cash) => {
   const consumption = RULES.subsistenceWeight * house.coverage.food + (1 - RULES.subsistenceWeight) * house.coverage.wares;
-  return Math.round(clamp(10 + 65 * consumption + house.cash / 15, 0, 100));
+  return Math.round(clamp(10 + 65 * consumption + cash / 15, 0, 100));
 };
 
 export function createGame() {
@@ -387,10 +387,12 @@ export function advanceTurn(state) {
   const market = trade(state.houses, state.prices, turn);
   const used = consume(state.houses);
   const ledger = settle(state, leases);
-  for (const house of state.houses) updateWellbeing(house);
   const moves = moveJobs(state, market, turn);
   const landSales = tradeLand(state, turn);
-  state.houses.forEach((house, index) => { house.last.savings = house.cash - priorCash[index]; });
+  state.houses.forEach((house, index) => {
+    house.last.savings = house.cash - priorCash[index];
+    updateWellbeing(house);
+  });
   allocateLeases(state.houses, turn);
   state.turn = turn;
   state.prices = Object.fromEntries(GOODS.map((good) => [good, market[good].price]));

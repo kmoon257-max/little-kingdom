@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_LAWS, GOODS, ORDER, RULES } from '../js/config.js';
-import { advanceTurn, createGame, seasonOf, summarize, totals } from '../js/kingdom.js';
-import { readSave } from '../js/storage.js';
+import { DEFAULT_LAWS, GOODS, ORDER, RULES, VERSION } from '../js/config.js';
+import { advanceTurn, createGame, levelOf, seasonOf, summarize, totals } from '../js/kingdom.js';
+import { createLocalSaves, readSave } from '../js/storage.js';
+import { laws, overview, reports, treasury } from '../js/views.js';
 
 const sum = (items, field) => items.reduce((total, item) => total + item[field], 0);
 
@@ -167,10 +168,133 @@ test('a portable save validates and resumes deterministically', () => {
   assert.deepEqual(loaded, state);
   assert.deepEqual(advanceTurn(loaded), advanceTurn(state));
   assert.throws(() => readSave('{broken'), /JSON/);
-  assert.throws(() => readSave('{"version":2}'), /호환/);
+  assert.throws(() => readSave(JSON.stringify({ version: VERSION + 1 })), /호환/);
   loaded.houses[0].cash = -4;
   assert.throws(() => readSave(JSON.stringify(loaded)), /잘못된/);
   loaded.houses[0].cash = 0;
   loaded.houses[0].land += 100;
   assert.throws(() => readSave(JSON.stringify(loaded)), /집계/);
+});
+
+function playUntilLandSale() {
+  const state = createGame();
+  state.laws.land = 'open';
+  for (let turn = 0; turn < 8; turn++) {
+    const priorSatisfaction = state.houses.map((house) => house.satisfaction);
+    const report = advanceTurn(state);
+    if (report.landSales.length) return { state, report, priorSatisfaction };
+  }
+  assert.fail('Expected land sales with the open land law');
+}
+
+test('land sales affect the same turn household wellbeing and report totals', () => {
+  const { state, report, priorSatisfaction } = playUntilLandSale();
+  let levelsChanged = 0;
+  for (const sale of report.landSales) {
+    for (const [id, cashChange] of [[sale.buyer, -sale.price], [sale.seller, sale.price]]) {
+      const house = state.houses[id - 1];
+      const target = Math.max(5, house.level - (1 - house.coverage.food) * 16);
+      assert.equal(house.level, levelOf(house));
+      assert.equal(house.satisfaction, Math.round(priorSatisfaction[id - 1] * RULES.satisfactionMomentum
+        + target * (1 - RULES.satisfactionMomentum)));
+      if (house.level !== levelOf(house, house.cash - cashChange)) levelsChanged++;
+    }
+  }
+  assert.ok(levelsChanged > 0);
+  const summary = summarize(state);
+  assert.equal(report.level, summary.level);
+  assert.equal(report.satisfaction, summary.satisfaction);
+  assert.deepEqual(report.groups, summary.groups);
+});
+
+test('v0.1 saves with pre-sale levels migrate while retaining past reports and satisfaction', () => {
+  const { state, report } = playUntilLandSale();
+  state.version = 1;
+  for (const { buyer, seller, price } of report.landSales) {
+    const purchasing = state.houses[buyer - 1];
+    const selling = state.houses[seller - 1];
+    purchasing.level = levelOf(purchasing, purchasing.cash + price);
+    selling.level = levelOf(selling, selling.cash - price);
+  }
+  const legacy = summarize(state);
+  report.level = legacy.level;
+  report.groups = legacy.groups;
+  const text = JSON.stringify(state);
+  const loaded = readSave(text);
+  assert.equal(loaded.version, VERSION);
+  assert.ok(loaded.houses.some((house, index) => house.level !== state.houses[index].level));
+  assert.ok(loaded.houses.every((house) => house.level === levelOf(house)));
+  assert.deepEqual(loaded.houses.map((house) => house.satisfaction), state.houses.map((house) => house.satisfaction));
+  assert.deepEqual(loaded.reports.slice(1), state.reports.slice(1));
+  assert.deepEqual(loaded.reports[0].groups, summarize(loaded).groups);
+  assert.deepEqual(readSave(JSON.stringify(loaded)), loaded);
+});
+
+test('valid-shaped saves with inconsistent state, accounts or history are rejected', () => {
+  const { state } = playUntilLandSale();
+  const latest = (data) => data.reports[0];
+  for (const [name, corrupt] of [
+    ['currency supply', (data) => { data.treasury++; }],
+    ['fixed household sizes', (data) => { data.houses[0].members++; data.houses[1].members--; }],
+    ['lease capacity', (data) => { data.houses[0].leased--; data.houses[175].leased++; }],
+    ['closing market price', (data) => { data.prices.food = RULES.priceLimit.food[1]; }],
+    ['household savings', (data) => { data.houses[0].last.savings++; }],
+    ['current poverty', (data) => { latest(data).poor++; }],
+    ['commodity balance', (data) => { latest(data).made.food++; }],
+    ['treasury delta', (data) => { latest(data).treasuryChange++; }],
+    ['duplicate land participants', (data) => { const sale = latest(data).landSales[0]; sale.seller = sale.buyer; }],
+    ['history continuity', (data) => { latest(data).previousPrices.food = RULES.priceLimit.food[1]; }],
+  ]) {
+    const copy = structuredClone(state);
+    corrupt(copy);
+    assert.throws(() => readSave(JSON.stringify(copy)), /저장 데이터/, name);
+  }
+});
+
+test('failed browser and file loads pause automatic saving until explicit recovery', () => {
+  const state = createGame();
+  let raw = '';
+  const local = createLocalSaves(() => ({
+    getItem(key) { assert.equal(key, 'little-kingdom:v1'); return raw; },
+    setItem(key, value) { assert.equal(key, 'little-kingdom:v1'); raw = value; },
+  }));
+  assert.throws(() => local.load(), /JSON/);
+  assert.ok(local.paused);
+  advanceTurn(state);
+  assert.equal(local.save(state), false);
+  assert.equal(raw, '');
+  assert.ok(local.save(state, true));
+  assert.ok(!local.paused);
+  const previous = raw;
+
+  // File validation fails before replacement. The application pauses this slot as well.
+  assert.throws(() => readSave('{broken'), /JSON/);
+  local.pause();
+  advanceTurn(state);
+  assert.equal(local.save(state), false);
+  assert.equal(raw, previous);
+  assert.equal(local.load().turn, 1);
+  assert.ok(!local.paused);
+  assert.ok(local.save(state));
+  assert.equal(JSON.parse(raw).turn, 2);
+});
+
+test('relief and poverty use cash even when the household owns valuable land', () => {
+  const state = createGame();
+  state.laws.land = 'frozen';
+  const house = state.houses[0];
+  const cutoff = RULES.reliefBelowCash;
+  house.cash = cutoff;
+  assert.equal(summarize(state).poor, 0);
+  house.cash--;
+  assert.equal(summarize(state).poor, 1);
+  house.cash = 0;
+  house.stock = { food: 0, wares: 0 };
+  advanceTurn(state);
+  assert.ok(house.last.aid > 0);
+  assert.ok(house.cash + house.land * RULES.landPrice >= cutoff);
+  assert.match(overview(state), new RegExp(`보유 현금 ${cutoff}닢 미만`));
+  assert.match(laws(state), new RegExp(`보유 현금이 ${cutoff}닢 미만이고 식량이나 생활 물품 소비가 부족한`));
+  assert.match(treasury(state), /보유 현금이 적은 순서/);
+  assert.match(reports(state, {}), new RegExp(`계절 말 보유 현금 ${cutoff}닢 미만`));
 });

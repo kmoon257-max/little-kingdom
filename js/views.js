@@ -7,6 +7,7 @@ const nf = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 export const number = (amount) => nf.format(amount);
 const sign = (amount) => `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${number(Math.abs(amount))}`;
 const coins = (amount) => `${number(amount)}닢`;
+const povertyCriterion = `보유 현금 ${coins(RULES.reliefBelowCash)} 미만`;
 const percent = (ratio) => `${number(ratio * 100)}%`;
 const houseCode = (id) => `제 ${String(id).padStart(3, '0')} 가구`;
 export function seasonName(turn) {
@@ -70,7 +71,7 @@ export function overview(state) {
       ${metric('총 인구', summary.population, '명', '♙', `${number(summary.households)}가구 거주`)}
       ${metric('국고 잔액', state.treasury, '닢', '▣', report ? `전 계절 ${delta(report.treasuryChange, '닢')}` : '개국 예산')}
       ${metric('평균 만족도', summary.satisfaction, '점', '◉', report ? `전 계절 ${delta(report.satisfactionChange, '점')}` : '100점 기준')}
-      ${metric('빈곤 가구', summary.poor, '가구', '◇', report ? `전 계절 ${delta(report.poorChange, '가구', -1)}` : `재산 ${coins(RULES.reliefBelowCash)} 미만`)}
+      ${metric('빈곤 가구', summary.poor, '가구', '◇', `${povertyCriterion}${report ? `<br>전 계절 ${delta(report.poorChange, '가구', -1)}` : ''}`)}
     </div>
     <div class="dashboard-pair">${overviewMarket(state, report)}${overviewPeople(summary)}</div>
     ${overviewReport(report)}`;
@@ -238,7 +239,7 @@ export function treasury(state) {
     </div>
     <div class="dashboard-pair">
       <article class="panel">${section('계절 구휼 예산')}
-      <form id="budget-form"><p class="body-copy">구휼법이 허용하는 경우, 이 한도와 국고 잔액 안에서 재산이 적은 가구부터 지급합니다.</p>
+      <form id="budget-form"><p class="body-copy">이 한도와 국고 잔액 안에서 구휼 자격을 충족한 가구에 보유 현금이 적은 순서로 지급합니다.</p>
         <label class="budget-field">다음 계절 한도<span class="input-unit"><input type="number" name="budget" min="0" max="${RULES.reliefMaximum}" value="${state.laws.budget}" required inputmode="numeric"><span>닢</span></span></label>
         <p class="body-copy">시행 중 ${coins(state.appliedLaws.budget)} · ${RELIEF_LAWS[state.appliedLaws.relief][0]}</p>
         <button class="button button-primary" type="submit">예산 변경 저장</button>
@@ -260,7 +261,7 @@ export function reports(state, ui) {
       ${recordGrid([['세금 수입', coins(report.tax)], ['임대료', coins(report.rent)], ['구휼 지출', coins(report.relief)],
         ['지원 가구', `${number(report.recipients)}가구`], ['국고 잔액', coins(report.treasury)],
         ['국고 증감', `${sign(report.treasuryChange)}닢`], ['경작지', `${number(report.workedLand)}필지`], ['임차 경작지', `${number(report.leasedLand)}필지`]])}</article>
-      <article class="panel">${section('시민 생활')}
+      <article class="panel">${section('시민 생활', `빈곤 기준은 계절 말 ${povertyCriterion}입니다.`)}
       ${recordGrid([['인구', `${number(report.population)}명`], ['평균 생활 수준', `${number(report.level)}점`],
         ['평균 만족도', `${number(report.satisfaction)}점`], ['만족도 변화', `${sign(report.satisfactionChange)}점`],
         ['빈곤 가구', `${number(report.poor)}가구`], ['빈곤 가구 증감', `${sign(report.poorChange)}가구`]])}</article>

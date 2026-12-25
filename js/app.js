@@ -1,6 +1,6 @@
 import { ORDER } from './config.js';
 import { advanceTurn, createGame } from './kingdom.js';
-import { loadLocal, MAX_SAVE_SIZE, readSave, saveLocal } from './storage.js';
+import { createLocalSaves, MAX_SAVE_SIZE, readSave } from './storage.js';
 import { drawCharts, laws, market, number, overview, people, reports, seasonName, treasury } from './views.js';
 
 const views = { overview, market, people, laws, treasury, reports };
@@ -12,6 +12,8 @@ const confirmation = document.querySelector('#confirm-dialog');
 const feedback = document.querySelector('#storage-feedback');
 const fileInput = document.querySelector('#import-file');
 const notice = document.querySelector('#notice');
+const localSaves = createLocalSaves();
+const pausedMessage = '자동 저장을 중지했습니다. 기존 저장을 유지합니다.';
 
 const initialUI = () => ({ peoplePage: 1, classFilter: 'all', jobFilter: 'all', houseId: null, reportTurn: null });
 let state;
@@ -31,10 +33,10 @@ function notify(message) {
 }
 
 try {
-  state = loadLocal() ?? createGame();
+  state = localSaves.load() ?? createGame();
 } catch (error) {
   state = createGame();
-  notify(`브라우저 저장을 읽지 못했습니다. ${error.message}`);
+  notify(`브라우저 저장을 읽지 못했습니다. ${error.message} ${pausedMessage}`);
 }
 
 function render() {
@@ -57,24 +59,23 @@ function go(target) {
   window.scrollTo({ top: 0 });
 }
 
-function persist(message) {
+function persist(message, replace = false) {
   try {
-    saveLocal(state);
-    if (message) notify(message);
+    notify(localSaves.save(state, replace) ? message : pausedMessage);
   } catch {
     notify('브라우저 저장을 사용할 수 없습니다. 저장 파일을 내보내 보관하세요.');
   }
 }
 
-function replaceState(replacement, message) {
+function replaceState(replacement) {
   state = replacement;
   ui = initialUI();
   storage.close();
   go('overview');
-  persist(message);
 }
 
-function confirmAction(message) {
+function confirmAction(message, title = '현재 게임을 바꿀까요?') {
+  document.querySelector('#confirm-title').textContent = title;
   document.querySelector('#confirm-copy').textContent = message;
   confirmation.returnValue = 'cancel';
   return new Promise((resolve) => {
@@ -104,25 +105,36 @@ const actions = {
     persist(`${seasonName(report.turn - 1)} 결산을 마쳤습니다.`);
   },
   storage() {
-    feedback.textContent = '';
+    feedback.textContent = localSaves.paused ? pausedMessage : '';
     storage.showModal();
   },
   'close-storage'() { storage.close(); },
-  save() { persist('이 브라우저에 저장했습니다.'); },
+  async save() {
+    if (localSaves.paused && !await confirmAction(
+      '불러오기 오류로 자동 저장이 중지되었습니다. 계속하면 현재 왕국으로 브라우저 저장을 교체합니다.',
+      '브라우저 저장을 교체할까요?',
+    )) return;
+    persist('이 브라우저에 저장했습니다.', true);
+  },
   load() {
     try {
-      const saved = loadLocal();
-      if (saved) replaceState(saved, '브라우저의 저장을 불러왔습니다.');
-      else notify('이 브라우저에 보관된 저장이 없습니다.');
+      const saved = localSaves.load();
+      if (!saved) {
+        notify('이 브라우저에 보관된 저장이 없습니다.');
+        return;
+      }
+      replaceState(saved);
+      notify('브라우저의 저장을 불러왔습니다.');
     } catch (error) {
-      notify(error.message);
+      notify(`${error.message} ${pausedMessage}`);
     }
   },
   export: exportGame,
   import() { fileInput.click(); },
   async reset() {
     if (await confirmAction('새 왕국을 시작하면 브라우저에 저장된 현재 왕국이 교체됩니다. 내보낸 저장 파일은 다시 불러올 수 있습니다.')) {
-      replaceState(createGame(), '새 왕국을 시작했습니다.');
+      replaceState(createGame());
+      persist('새 왕국을 시작했습니다.', true);
     }
   },
 };
@@ -199,10 +211,12 @@ fileInput.addEventListener('change', async () => {
     if (file.size > MAX_SAVE_SIZE) throw new Error('저장 파일 크기를 확인해 주세요.');
     const imported = readSave(await file.text());
     if (await confirmAction(`${seasonName(imported.turn)} 저장을 불러오면 현재 왕국이 교체됩니다.`)) {
-      replaceState(imported, '저장 파일을 불러왔습니다.');
+      replaceState(imported);
+      persist('저장 파일을 불러왔습니다.', true);
     }
   } catch (error) {
-    notify(error.message);
+    localSaves.pause();
+    notify(`${error.message} ${pausedMessage}`);
   }
 });
 
