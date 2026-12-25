@@ -6,6 +6,7 @@ import { createGame, levelOf, need, summarize } from './kingdom.js';
 const KEY = 'little-kingdom:v1';
 const PRE_SALE_LEVEL_VERSION = 1;
 const PRE_INDICATORS_VERSION = 2;
+const PRE_INDICATOR_START_VERSION = 3;
 export const MAX_SAVE_SIZE = 1_000_000;
 const opening = createGame();
 const initial = summarize(opening);
@@ -239,15 +240,16 @@ function migrateLegacy(state) {
   state.reports[0].groups = summary.groups;
 }
 
-function indicatorHistoryConsistent(state) {
+function indicatorHistoryConsistent(state, startTurn) {
+  if (!integer(startTurn, 1, state.turn + 1)) return false;
   let policies = state.appliedLaws;
-  let reachedOlderRecords = false;
   for (const report of state.reports) {
-    if (reachedOlderRecords && report.insights) return false;
-    if (!report.insights?.retail) {
-      reachedOlderRecords = true;
+    if (report.turn < startTurn) {
+      // The last pre-indicator season has a partial snapshot from the saved household accounts.
+      if (report.insights?.retail || Boolean(report.insights) !== (report.turn === startTurn - 1)) return false;
       continue;
     }
+    if (!report.insights?.retail) return false;
     const update = report.insights.policy;
     if (update) {
       if (!samePolicies(policies, update.after)) return false;
@@ -267,7 +269,7 @@ export function readSave(text) {
     throw new Error('저장 파일을 읽을 수 없습니다. JSON 형식을 확인해 주세요.');
   }
   const legacy = state?.version === PRE_SALE_LEVEL_VERSION;
-  if (!legacy && state?.version !== PRE_INDICATORS_VERSION && state?.version !== VERSION) {
+  if (![PRE_SALE_LEVEL_VERSION, PRE_INDICATORS_VERSION, PRE_INDICATOR_START_VERSION, VERSION].includes(state?.version)) {
     throw new Error('이 게임 버전과 호환되는 저장 파일을 선택해 주세요.');
   }
   if (!integer(state.turn) || !integer(state.treasury) || !lawsValid(state.laws) || !lawsValid(state.appliedLaws)
@@ -278,6 +280,12 @@ export function readSave(text) {
     throw new Error('저장 데이터에 누락되거나 잘못된 값이 있습니다.');
   }
   const summary = summarize(state);
+  const preIndicators = state.version < PRE_INDICATOR_START_VERSION;
+  // Version 3 can prove only the seasons that remain in the report window.
+  const startTurn = state.version === VERSION ? state.insightsStartTurn
+    : state.reports.findLast((report) => report.insights?.retail)?.turn ?? state.turn + 1;
+  const validHistory = preIndicators ? state.reports.every((report) => !report.insights)
+    : indicatorHistoryConsistent(state, startTurn);
   const reportsConsistent = state.reports.every((report, index) => {
     const prior = state.reports[index + 1];
     const previous = prior ? { ...prior, prices: Object.fromEntries(GOODS.map((good) => [good, prior.market[good].price])) }
@@ -285,14 +293,15 @@ export function readSave(text) {
     return reportConsistent(report, previous);
   });
   if (!matches(summary, initial, ['cash', 'population', 'land']) || !validLeases(state.houses) || !reportsConsistent
-    || !indicatorHistoryConsistent(state)
+    || !validHistory
     || !(state.turn ? latestConsistent(state, summary, legacy) : openingConsistent(state))) {
     throw new Error('저장 데이터의 왕국 집계나 계절 기록이 일치하지 않습니다.');
   }
   if (legacy) migrateLegacy(state);
-  if (state.version !== VERSION && state.turn && !state.reports[0].insights) {
+  if (preIndicators && state.turn) {
     state.reports[0].insights = householdIndicators(state.houses);
   }
+  state.insightsStartTurn = startTurn;
   state.version = VERSION;
   return state;
 }

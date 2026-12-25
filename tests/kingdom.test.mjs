@@ -411,3 +411,63 @@ test('inconsistent stored observations are rejected', () => {
     assert.throws(() => readSave(JSON.stringify(copy)), /저장 데이터/);
   }
 });
+
+test('default turn six displays 2,999 of 3,000 food as 99.97% on every screen', () => {
+  const state = createGame();
+  for (let turn = 0; turn < 6; turn++) advanceTurn(state);
+  assert.equal(state.reports[0].used.food, 2999);
+  assert.equal(coverageRate(state.reports[0], 'food'), 2999 / 3000);
+  assert.match(market(state), /소비 충족률<\/dt><dd>99\.97%/);
+  assert.match(reports(state, {}), /식량 충족률 99\.97%/);
+  assert.match(reports(state, {}), /<tr><th scope="row">식량<\/th>(?:(?!<\/tr>).)*<td>99\.97%<\/td><\/tr>/s);
+
+  state.laws.budget = 421;
+  advanceTurn(state);
+  assert.match(policyComparison(state), /<th scope="row">식량 충족률<\/th><td>99\.97%<\/td>/);
+});
+
+test('season indicators cannot all be removed from a played save', () => {
+  const state = createGame();
+  for (let turn = 0; turn < 30; turn++) advanceTurn(state);
+  assert.equal(state.insightsStartTurn, 1);
+  assert.equal(state.reports.length, RULES.reportLimit);
+  assert.deepEqual(readSave(JSON.stringify(state)), state);
+
+  const originalV3 = structuredClone(state);
+  originalV3.version = 3;
+  delete originalV3.insightsStartTurn;
+  const upgraded = readSave(JSON.stringify(originalV3));
+  assert.equal(upgraded.insightsStartTurn, originalV3.reports.at(-1).turn);
+  assert.deepEqual(upgraded.reports, originalV3.reports);
+
+  for (const data of [state, originalV3]) {
+    const missing = structuredClone(data);
+    missing.reports.forEach((report) => { delete report.insights; });
+    assert.throws(() => readSave(JSON.stringify(missing)), /계절 기록/);
+  }
+  delete state.insightsStartTurn;
+  assert.throws(() => readSave(JSON.stringify(state)), /계절 기록/);
+});
+
+test('v0.1.3 partial migration snapshots remain compatible without inventing retail history', () => {
+  const state = createGame();
+  assert.equal(readSave(JSON.stringify({ ...state, version: 3 })).insightsStartTurn, 1);
+  for (let turn = 0; turn < 3; turn++) advanceTurn(state);
+  state.version = 3;
+  delete state.insightsStartTurn;
+  state.reports.forEach((report) => { delete report.insights; });
+  state.reports[0].insights = householdIndicators(state.houses);
+
+  const upgraded = readSave(JSON.stringify(state));
+  assert.equal(upgraded.insightsStartTurn, 4);
+  assert.deepEqual(upgraded.reports, state.reports);
+  assert.deepEqual(readSave(JSON.stringify(upgraded)), upgraded);
+  advanceTurn(upgraded);
+  assert.equal(upgraded.insightsStartTurn, 4);
+  assert.ok(upgraded.reports[0].insights.retail);
+  assert.deepEqual(upgraded.reports[1], state.reports[0]);
+  assert.deepEqual(readSave(JSON.stringify(upgraded)), upgraded);
+
+  delete upgraded.reports[0].insights;
+  assert.throws(() => readSave(JSON.stringify(upgraded)), /계절 기록/);
+});

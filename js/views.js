@@ -13,6 +13,13 @@ const households = (amount) => `${number(amount)}가구`;
 const known = (amount, format = number) => amount == null ? '—' : format(amount);
 const povertyCriterion = `보유 현금 ${coins(RULES.reliefBelowCash)} 미만`;
 const percent = (ratio) => `${number(ratio * 100)}%`;
+const precisePercent = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
+function consumptionPercent(ratio) {
+  const rounded = percent(ratio);
+  if (ratio >= 1 || rounded !== '100%') return rounded;
+  const precise = precisePercent.format(ratio * 100);
+  return precise === '100' ? '&lt;100%' : `${precise}%`;
+}
 const houseCode = (id) => `제 ${String(id).padStart(3, '0')} 가구`;
 export function seasonName(turn) {
   const { year, season } = seasonOf(turn);
@@ -141,7 +148,7 @@ export function market(state) {
         <div class="chart-price"><strong>${coins(state.prices[good])}</strong>${report ? delta(state.prices[good] - report.previousPrices[good], '닢', -1) : ''}</div>
         ${chart(good, state.reports.slice(0, 12))}
         <div class="market-balance">${recordGrid([['계절 말 재고', units(summary[good])],
-          ['소비 충족률', report ? percent(coverageRate(report, good)) : '—']])}</div>
+          ['소비 충족률', report ? consumptionPercent(coverageRate(report, good)) : '—']])}</div>
         ${recordGrid([['물량 부족', known(shortfalls?.goods, units)], ['구매력 부족', known(shortfalls?.purchasingPower, units)]])}
         <details class="market-details">
           <summary>유통·생산 내역</summary>
@@ -279,7 +286,7 @@ export function policyComparison(state, ui = {}) {
     ['세금 수입', (report) => coins(report.tax)],
     ['구휼 지출', (report) => coins(report.relief)],
     ['현금 기준 빈곤 가구', (report) => households(report.poor)],
-    ...GOODS.map((good) => [`${GOOD_NAMES[good]} 충족률`, (report) => percent(coverageRate(report, good))]),
+    ...GOODS.map((good) => [`${GOOD_NAMES[good]} 충족률`, (report) => consumptionPercent(coverageRate(report, good))]),
   ];
   return `${title}
     <div class="report-picker"><label for="policy-select">시행 계절</label><select id="policy-select">
@@ -351,7 +358,7 @@ function reportHighlights(report, indicators) {
     if (rate === 1) return [];
     const retail = indicators?.retail?.[good];
     const difference = retail && retailShortfalls(retail, report.market[good].sold);
-    return [`${GOOD_NAMES[good]} 충족률 ${percent(rate)}${difference
+    return [`${GOOD_NAMES[good]} 충족률 ${consumptionPercent(rate)}${difference
       ? ` · 물량 부족 ${units(difference.goods)} · 구매력 부족 ${units(difference.purchasingPower)}` : ''}`];
   });
   const povertyChange = report.poorChange ? ` (전 계절 대비 ${sign(report.poorChange)}가구)` : ' (전 계절과 같음)';
@@ -395,7 +402,7 @@ export function reports(state, ui) {
       <table class="compact-table"><thead><tr><th scope="col">상품</th><th scope="col">생산</th><th scope="col">소매</th><th scope="col">소비</th><th scope="col">재고</th><th scope="col">충족률</th></tr></thead>
       <tbody>${GOODS.map((good) => `<tr><th scope="row">${GOOD_NAMES[good]}</th><td>${number(report.made[good])}</td>
         <td>${number(report.market[good].sold)}</td><td>${number(report.used[good])}</td><td>${number(report.stock[good])}</td>
-        <td>${percent(coverageRate(report, good))}</td></tr>`).join('')}</tbody></table>
+        <td>${consumptionPercent(coverageRate(report, good))}</td></tr>`).join('')}</tbody></table>
     </article>
     <div class="dashboard-pair spaced">
       <article class="panel">${section('직업 이동', `${number(report.moves.length)}가구`)}

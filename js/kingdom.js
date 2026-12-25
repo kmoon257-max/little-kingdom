@@ -33,7 +33,7 @@ export function createGame() {
     }
   }
   const state = {
-    version: VERSION, turn: 0, houses, treasury: RULES.startTreasury,
+    version: VERSION, turn: 0, insightsStartTurn: 1, houses, treasury: RULES.startTreasury,
     laws: clone(DEFAULT_LAWS), appliedLaws: clone(DEFAULT_LAWS),
     prices: { ...RULES.initialPrice }, reports: [],
   };
