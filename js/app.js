@@ -1,7 +1,7 @@
 import { ORDER } from './config.js';
 import { advanceTurn, createGame } from './kingdom.js';
 import { createLocalSaves, MAX_SAVE_SIZE, readSave } from './storage.js';
-import { drawCharts, laws, market, number, overview, people, reports, seasonName, treasury } from './views.js';
+import { drawCharts, laws, market, number, overview, people, policyComparison, reports, seasonName, treasury } from './views.js';
 
 const views = { overview, market, people, laws, treasury, reports };
 const view = document.querySelector('#view');
@@ -15,7 +15,10 @@ const notice = document.querySelector('#notice');
 const localSaves = createLocalSaves();
 const pausedMessage = '자동 저장을 중지했습니다. 기존 저장을 유지합니다.';
 
-const initialUI = () => ({ peoplePage: 1, classFilter: 'all', jobFilter: 'all', houseId: null, reportTurn: null });
+const initialUI = () => ({
+  peoplePage: 1, classFilter: 'all', jobFilter: 'all', houseId: null,
+  reportTurn: null, trendClass: 'farmer', policyTurn: null,
+});
 let state;
 let ui = initialUI();
 let noticeTimeout;
@@ -101,6 +104,7 @@ const actions = {
   advance() {
     const report = advanceTurn(state);
     ui.reportTurn = null;
+    ui.policyTurn = null;
     render();
     persist(`${seasonName(report.turn - 1)} 결산을 마쳤습니다.`);
   },
@@ -147,8 +151,16 @@ document.addEventListener('click', (event) => {
     go('overview');
     return;
   }
-  const { view: target, action, house, page } = control.dataset;
-  if (target) go(target);
+  const { view: target, action, house, page, policyTurn } = control.dataset;
+  if (target) {
+    if (policyTurn) ui.policyTurn = Number(policyTurn);
+    go(target);
+    if (policyTurn) {
+      const comparison = document.querySelector('#policy-comparison');
+      comparison.scrollIntoView({ block: 'start' });
+      comparison.focus({ preventScroll: true });
+    }
+  }
   if (Object.hasOwn(actions, action)) actions[action]();
   if (house) {
     ui.houseId = Number(house);
@@ -177,6 +189,13 @@ view.addEventListener('change', (event) => {
     ui.houseId = null;
   } else if (id === 'report-select') {
     ui.reportTurn = Number(value);
+  } else if (id === 'trend-class') {
+    ui.trendClass = value;
+  } else if (id === 'policy-select') {
+    ui.policyTurn = Number(value);
+    view.querySelector('#policy-comparison').innerHTML = policyComparison(state, ui);
+    view.querySelector('#policy-select').focus({ preventScroll: true });
+    return;
   } else {
     return;
   }
@@ -199,6 +218,8 @@ view.addEventListener('submit', (event) => {
   }
   if (form.id === 'budget-form') {
     state.laws.budget = Number(data.get('budget'));
+    render();
+    view.querySelector('#budget-form button[type="submit"]').focus({ preventScroll: true });
     persist('다음 계절의 구휼 예산을 저장했습니다.');
   }
 });

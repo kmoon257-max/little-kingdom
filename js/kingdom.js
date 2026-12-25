@@ -1,6 +1,7 @@
 import {
   DEFAULT_LAWS, GOODS, LABOR_LAWS, LAND_LAWS, ORDER, RELIEF_LAWS, RULES, VERSION,
 } from './config.js';
+import { householdIndicators, operatingIncome, samePolicies } from './insights.js';
 
 const clone = (data) => JSON.parse(JSON.stringify(data));
 const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
@@ -154,6 +155,7 @@ function transferGoods(seller, buyer, good, units, price, wholesale) {
 
 function trade(houses, previousPrices, turn) {
   const market = {};
+  const retail = {};
   for (const [index, good] of GOODS.entries()) {
     const demand = sum(houses, (house) => deficit(house, good));
     const supply = sum(houses, (house) => surplus(house, good));
@@ -189,6 +191,10 @@ function trade(houses, previousPrices, turn) {
 
     const sellers = [...merchants, ...producers.slice(producerIndex)].filter((house) => surplus(house, good));
     const buyers = rotate(houses.filter((house) => deficit(house, good)), turn * 37 + index * 17);
+    retail[good] = {
+      demand: sum(buyers, (house) => deficit(house, good)),
+      supply: sum(sellers, (house) => surplus(house, good)),
+    };
     let sellerIndex = 0;
     let sold = 0;
     for (const buyer of buyers) {
@@ -206,7 +212,7 @@ function trade(houses, previousPrices, turn) {
     }
     market[good] = { price, wholesalePrice, demand, supply, sold, wholesale };
   }
-  return market;
+  return { market, retail };
 }
 
 function consume(houses) {
@@ -237,7 +243,7 @@ function settle(state, leases) {
   let tax = 0;
   for (const house of houses) {
     const account = house.last;
-    const income = account.sales + account.rentIn - account.wholesale - account.rentOut;
+    const income = operatingIncome(account);
     const payment = Math.min(house.cash, Math.floor(Math.max(0, income) * laws.taxes[house.social] / 100));
     house.cash -= payment;
     state.treasury += payment;
@@ -378,13 +384,13 @@ export function advanceTurn(state) {
   const season = state.turn % 4;
   const oldLaws = state.appliedLaws;
   state.appliedLaws = clone(state.laws);
-  const lawsChanged = JSON.stringify(oldLaws) !== JSON.stringify(state.appliedLaws);
+  const lawsChanged = !samePolicies(oldLaws, state.appliedLaws);
   for (const house of state.houses) house.last = workAccount();
   const leases = allocateLeases(state.houses, state.turn);
   const workedLand = sum(state.houses, (house) => ownUse(house) + house.leased);
   const leasedLand = sum(leases, (lease) => lease.plots);
   const made = produce(state.houses, season);
-  const market = trade(state.houses, state.prices, turn);
+  const { market, retail } = trade(state.houses, state.prices, turn);
   const used = consume(state.houses);
   const ledger = settle(state, leases);
   const moves = moveJobs(state, market, turn);
@@ -397,13 +403,18 @@ export function advanceTurn(state) {
   state.turn = turn;
   state.prices = Object.fromEntries(GOODS.map((good) => [good, market[good].price]));
   const after = summarize(state);
+  const insights = {
+    ...householdIndicators(state.houses),
+    retail,
+    policy: lawsChanged ? { before: clone(oldLaws), after: clone(state.appliedLaws) } : null,
+  };
   const report = {
     turn, made, used, market, moves, landSales, lawsChanged, previousPrices, workedLand, leasedLand,
     ...ledger, treasury: state.treasury, treasuryChange: ledger.tax - ledger.relief,
     cash: after.cash, stock: { food: after.food, wares: after.wares }, land: after.land,
     satisfaction: after.satisfaction, satisfactionChange: after.satisfaction - before.satisfaction,
     level: after.level, poor: after.poor, poorChange: after.poor - before.poor,
-    population: after.population, groups: after.groups,
+    population: after.population, groups: after.groups, insights,
   };
   state.reports.unshift(report);
   state.reports.length = Math.min(state.reports.length, RULES.reportLimit);

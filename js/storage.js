@@ -1,9 +1,11 @@
 import { GOODS, LABOR_LAWS, LAND_LAWS, ORDER, RELIEF_LAWS, RULES, VERSION } from './config.js';
+import { householdIndicators, operatingIncome, samePolicies } from './insights.js';
 import { createGame, levelOf, need, summarize } from './kingdom.js';
 
 // Keep using the original browser slot so earlier saves can be recovered.
 const KEY = 'little-kingdom:v1';
-const LEGACY_VERSION = 1;
+const PRE_SALE_LEVEL_VERSION = 1;
+const PRE_INDICATORS_VERSION = 2;
 export const MAX_SAVE_SIZE = 1_000_000;
 const opening = createGame();
 const initial = summarize(opening);
@@ -46,6 +48,22 @@ function householdValid(house, original, turn) {
     && fields(house.last, ACCOUNT_FIELDS) && cashChange(house.last.savings);
 }
 
+function insightsValid(report) {
+  const data = report.insights;
+  if (data === undefined) return true;
+  return record(data)
+    && classMap(data.groups, (group) => record(group) && integer(group.income, -1_000_000_000)
+      && integer(group.poor, 0, initial.households))
+    && fields(data.shortage, ['food', 'wares', 'any'], (value) => integer(value, 0, initial.households))
+    && (data.retail === undefined ? data.policy === undefined : (
+      goodMap(data.retail, (retail) => fields(retail, ['demand', 'supply']))
+      && (report.lawsChanged
+        ? record(data.policy) && lawsValid(data.policy.before) && lawsValid(data.policy.after)
+          && !samePolicies(data.policy.before, data.policy.after)
+        : data.policy === null)
+    ));
+}
+
 function reportValid(report, turn) {
   return record(report) && report.turn === turn
     && fields(report, ['workedLand', 'leasedLand', 'tax', 'rent', 'relief', 'recipients', 'treasury', 'cash', 'land', 'poor', 'population'])
@@ -64,7 +82,31 @@ function reportValid(report, turn) {
     && unique(report.moves.map((move) => move.id))
     && Array.isArray(report.landSales) && report.landSales.length <= RULES.maxSales
     && report.landSales.every((sale) => record(sale) && id(sale.buyer) && id(sale.seller) && sale.plots === 1 && sale.price === RULES.landPrice)
-    && unique(report.landSales.flatMap(({ buyer, seller }) => [buyer, seller]));
+    && unique(report.landSales.flatMap(({ buyer, seller }) => [buyer, seller]))
+    && insightsValid(report);
+}
+
+function insightsConsistent(report) {
+  if (!report.insights) return true;
+  const { groups, retail, shortage } = report.insights;
+  const retailIncome = sum(GOODS, (good) => report.market[good].sold * report.market[good].price);
+  return sum(ORDER, (type) => groups[type].income) === retailIncome
+    && sum(ORDER, (type) => groups[type].poor) === report.poor
+    && ORDER.every((type) => groups[type].poor <= report.groups[type].households)
+    && shortage.any >= Math.max(shortage.food, shortage.wares) && shortage.any <= shortage.food + shortage.wares
+    && GOODS.every((good) => {
+      const perHouse = need(opening.houses[0], good);
+      const unfilled = initial.households * perHouse - report.used[good];
+      if (shortage[good] > unfilled || unfilled > shortage[good] * perHouse) return false;
+      if (!retail) return true;
+      const { demand, supply } = retail[good];
+      const market = report.market[good];
+      const wholesaleForOwnUse = market.demand - demand;
+      return unfilled === demand - market.sold
+        && wholesaleForOwnUse >= 0 && wholesaleForOwnUse <= market.wholesale
+        && market.supply - supply === wholesaleForOwnUse
+        && market.sold <= supply;
+    });
 }
 
 function reportConsistent(report, previous) {
@@ -75,7 +117,7 @@ function reportConsistent(report, previous) {
     || report.workedLand > report.land || report.leasedLand > report.workedLand || report.rent > report.leasedLand * RULES.rentPerPlot
     || report.cash !== report.treasury + sum(groups, (group) => group.cash)
     || report.land !== sum(groups, (group) => group.land)
-    || report.level !== sum(groups, (group) => group.level) / initial.households
+    || report.level !== sum(groups, (group) => group.level) / initial.households || !insightsConsistent(report)
     || report.satisfaction !== sum(groups, (group) => group.satisfaction) / initial.households) return false;
   if (!ORDER.every((type) => {
     const group = report.groups[type];
@@ -140,6 +182,11 @@ function latestConsistent(state, summary, legacy) {
 
   if (!GOODS.every((good) => state.prices[good] === report.market[good].price
     && report.used[good] === sum(houses, (house) => Math.round(house.coverage[good] * need(house, good))))) return false;
+  if (report.insights) {
+    const indicators = householdIndicators(houses);
+    if (!matches(report.insights.shortage, indicators.shortage)
+      || !ORDER.every((type) => matches(report.insights.groups[type], indicators.groups[type]))) return false;
+  }
   const cashFromLand = cashFromLandSales(report);
   const moves = new Map(report.moves.map((move) => [move.id, move]));
   const priorGroups = previous?.groups ?? (state.turn === 1 ? initial.groups : null);
@@ -147,7 +194,7 @@ function latestConsistent(state, summary, legacy) {
   for (const house of houses) {
     const account = house.last;
     const landCash = cashFromLand.get(house.id) ?? 0;
-    const earned = account.sales - account.wholesale + account.rentIn - account.rentOut;
+    const earned = operatingIncome(account);
     const priorCash = house.cash - account.savings;
     const beforeRelief = house.cash - landCash - account.aid;
     const beforeTax = beforeRelief + account.tax;
@@ -184,13 +231,31 @@ function latestConsistent(state, summary, legacy) {
 }
 
 function migrateLegacy(state) {
-  state.version = VERSION;
   if (!state.turn) return;
   // Historical satisfaction is already recorded. Recalculate the live level and its latest snapshot.
   for (const house of state.houses) house.level = levelOf(house);
   const summary = summarize(state);
   state.reports[0].level = summary.level;
   state.reports[0].groups = summary.groups;
+}
+
+function indicatorHistoryConsistent(state) {
+  let policies = state.appliedLaws;
+  let reachedOlderRecords = false;
+  for (const report of state.reports) {
+    if (reachedOlderRecords && report.insights) return false;
+    if (!report.insights?.retail) {
+      reachedOlderRecords = true;
+      continue;
+    }
+    const update = report.insights.policy;
+    if (update) {
+      if (!samePolicies(policies, update.after)) return false;
+      policies = update.before;
+    }
+    if (report.turn === 1 && !samePolicies(policies, opening.appliedLaws)) return false;
+  }
+  return true;
 }
 
 export function readSave(text) {
@@ -201,8 +266,10 @@ export function readSave(text) {
   } catch {
     throw new Error('저장 파일을 읽을 수 없습니다. JSON 형식을 확인해 주세요.');
   }
-  const legacy = state?.version === LEGACY_VERSION;
-  if (!legacy && state?.version !== VERSION) throw new Error('이 게임 버전과 호환되는 저장 파일을 선택해 주세요.');
+  const legacy = state?.version === PRE_SALE_LEVEL_VERSION;
+  if (!legacy && state?.version !== PRE_INDICATORS_VERSION && state?.version !== VERSION) {
+    throw new Error('이 게임 버전과 호환되는 저장 파일을 선택해 주세요.');
+  }
   if (!integer(state.turn) || !integer(state.treasury) || !lawsValid(state.laws) || !lawsValid(state.appliedLaws)
     || !goodMap(state.prices, price) || !Array.isArray(state.houses) || state.houses.length !== initial.households
     || !state.houses.every((house, index) => householdValid(house, opening.houses[index], state.turn))
@@ -218,10 +285,15 @@ export function readSave(text) {
     return reportConsistent(report, previous);
   });
   if (!matches(summary, initial, ['cash', 'population', 'land']) || !validLeases(state.houses) || !reportsConsistent
+    || !indicatorHistoryConsistent(state)
     || !(state.turn ? latestConsistent(state, summary, legacy) : openingConsistent(state))) {
     throw new Error('저장 데이터의 왕국 집계나 계절 기록이 일치하지 않습니다.');
   }
   if (legacy) migrateLegacy(state);
+  if (state.version !== VERSION && state.turn && !state.reports[0].insights) {
+    state.reports[0].insights = householdIndicators(state.houses);
+  }
+  state.version = VERSION;
   return state;
 }
 

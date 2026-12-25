@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_LAWS, GOODS, ORDER, RULES, VERSION } from '../js/config.js';
-import { advanceTurn, createGame, levelOf, seasonOf, summarize, totals } from '../js/kingdom.js';
+import { coverageRate, householdIndicators, policyChanges, retailShortfalls } from '../js/insights.js';
+import { advanceTurn, createGame, levelOf, need, seasonOf, summarize, totals } from '../js/kingdom.js';
 import { createLocalSaves, readSave } from '../js/storage.js';
-import { laws, overview, reports, treasury } from '../js/views.js';
+import { laws, market, overview, people, policyComparison, reports, treasury } from '../js/views.js';
 
 const sum = (items, field) => items.reduce((total, item) => total + item[field], 0);
 
@@ -210,6 +211,7 @@ test('land sales affect the same turn household wellbeing and report totals', ()
 test('v0.1 saves with pre-sale levels migrate while retaining past reports and satisfaction', () => {
   const { state, report } = playUntilLandSale();
   state.version = 1;
+  state.reports.forEach((item) => { delete item.insights; });
   for (const { buyer, seller, price } of report.landSales) {
     const purchasing = state.houses[buyer - 1];
     const selling = state.houses[seller - 1];
@@ -297,4 +299,115 @@ test('relief and poverty use cash even when the household owns valuable land', (
   assert.match(laws(state), new RegExp(`보유 현금이 ${cutoff}닢 미만이고 식량이나 생활 물품 소비가 부족한`));
   assert.match(treasury(state), /보유 현금이 적은 순서/);
   assert.match(reports(state, {}), new RegExp(`계절 말 보유 현금 ${cutoff}닢 미만`));
+});
+
+test('retail observations distinguish available goods from purchasing power', () => {
+  const cases = [
+    { supply: 50, buyersWithCash: 250, sold: 50, goods: 2938, purchasingPower: 0 },
+    { supply: 3000, buyersWithCash: 1, sold: 0, goods: 0, purchasingPower: 2988 },
+    { supply: 50, buyersWithCash: 2, sold: 12, goods: 2938, purchasingPower: 38 },
+  ];
+  for (const scenario of cases) {
+    const state = createGame();
+    Object.assign(state.laws, { land: 'frozen', labor: 'fixed', relief: 'off' });
+    for (const [index, house] of state.houses.entries()) {
+      house.job = 'landlord';
+      house.stock.food = index === 0 ? scenario.supply + need(house, 'food') : 0;
+      house.stock.wares = need(house, 'wares');
+      house.cash = index < scenario.buyersWithCash ? 1000 : 0;
+    }
+    const report = advanceTurn(state);
+    const breakdown = retailShortfalls(report.insights.retail.food, report.market.food.sold);
+    assert.equal(report.market.food.sold, scenario.sold);
+    assert.deepEqual(breakdown, { goods: scenario.goods, purchasingPower: scenario.purchasingPower });
+    assert.equal(breakdown.goods + breakdown.purchasingPower, 3000 - report.used.food);
+    assert.equal(coverageRate(report, 'food'), report.used.food / 3000);
+    assert.equal(coverageRate(report, 'wares'), 1);
+    if (scenario.buyersWithCash === 250) {
+      assert.equal(report.poor, 0);
+      assert.ok(report.insights.shortage.any > 0);
+    }
+  }
+});
+
+test('class income is earned operating income and shortage households are counted once', () => {
+  const state = createGame();
+  for (let turn = 0; turn < 34; turn++) advanceTurn(state);
+  const report = state.reports[0];
+  for (const type of ORDER) {
+    const group = state.houses.filter((house) => house.social === type);
+    const income = group.reduce((total, { last }) => total + last.sales + last.rentIn - last.wholesale - last.rentOut, 0);
+    assert.equal(report.insights.groups[type].income, income);
+    assert.equal(report.insights.groups[type].poor, group.filter((house) => house.cash < RULES.reliefBelowCash).length);
+  }
+  const shortage = state.houses.filter((house) => house.coverage.food < 1 || house.coverage.wares < 1);
+  assert.ok(shortage.length > 0);
+  assert.equal(report.insights.shortage.any, shortage.length);
+  assert.match(market(state), /현금 기준 빈곤 가구.*생활물자 부족 가구/s);
+  assert.match(people(state, { peoplePage: 1, trendClass: 'artisan' }), /장인 계층의 계절별 경제 추이/);
+  assert.match(reports(state, {}), /이번 계절의 주요 변화/);
+});
+
+test('policy comparison uses applied snapshots and the immediately preceding season', () => {
+  const state = createGame();
+  const first = advanceTurn(state);
+  state.laws.taxes.farmer = 30;
+  state.laws.land = 'open';
+  assert.equal(first.insights.policy, null);
+  assert.match(laws(state), /농민 세율<\/strong><span>5% → 30%/);
+  const second = advanceTurn(state);
+  state.laws.taxes.farmer = 12;
+  state.laws.budget = 420;
+  const third = advanceTurn(state);
+  assert.deepEqual(policyChanges(second.insights.policy.before, second.insights.policy.after).map((change) => change.label), ['농민 세율', '토지법']);
+  assert.equal(second.insights.policy.after.taxes.farmer, 30);
+  assert.equal(third.insights.policy.before.taxes.farmer, 30);
+  assert.equal(third.insights.policy.after.taxes.farmer, 12);
+  const comparison = policyComparison(state, { policyTurn: 2 });
+  assert.match(comparison, /시행 직전<small>1년차 봄/);
+  assert.match(comparison, /시행 첫 계절<small>1년차 여름/);
+  assert.match(comparison, /5% → 30%/);
+  assert.doesNotMatch(comparison, /30% → 12%/);
+  assert.match(comparison, /같은 시기에 일어난 생산량과 시장 상황의 변화/);
+  assert.deepEqual(readSave(JSON.stringify(state)), state);
+});
+
+test('older saves retain only historical observations supported by their data', () => {
+  const state = createGame();
+  advanceTurn(state);
+  state.laws.land = 'open';
+  advanceTurn(state);
+  advanceTurn(state);
+  state.version = 2;
+  state.reports.forEach((report) => { delete report.insights; });
+  const loaded = readSave(JSON.stringify(state));
+  assert.equal(loaded.version, VERSION);
+  assert.deepEqual(loaded.reports[0].insights, householdIndicators(loaded.houses));
+  assert.equal(loaded.reports[0].insights.retail, undefined);
+  assert.equal(loaded.reports[1].insights, undefined);
+  assert.match(policyComparison(loaded), /이 계절에는 변경 여부만 기록/);
+  assert.match(market(loaded), /물량 부족<\/dt><dd>—/);
+  assert.match(people(loaded, { peoplePage: 1 }), /<th scope="row">1년차 여름<\/th>\s*<td>[^<]+<\/td><td>[^<]+<\/td>\s*<td>—<\/td>/);
+  advanceTurn(loaded);
+  assert.deepEqual(loaded.reports[1].insights, householdIndicators(state.houses));
+  assert.ok(loaded.reports[0].insights.retail);
+  assert.deepEqual(readSave(JSON.stringify(loaded)), loaded);
+});
+
+test('inconsistent stored observations are rejected', () => {
+  const state = createGame();
+  state.laws.budget = 420;
+  advanceTurn(state);
+  advanceTurn(state);
+  for (const corrupt of [
+    (copy) => { copy.reports[0].insights.groups.farmer.income++; },
+    (copy) => { copy.reports[0].insights.shortage.any = 251; },
+    (copy) => { copy.reports[0].insights.retail.food.supply++; },
+    (copy) => { copy.reports[1].insights.policy.after.budget++; },
+    (copy) => { delete copy.reports[0].insights; },
+  ]) {
+    const copy = structuredClone(state);
+    corrupt(copy);
+    assert.throws(() => readSave(JSON.stringify(copy)), /저장 데이터/);
+  }
 });
