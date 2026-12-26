@@ -299,7 +299,7 @@ test('feedback on the confirmation button saves independently and never advances
   await select(page, '#feedback-editor [type="submit"]');
   const records = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), FEEDBACK_KEY);
   expect(records[0]).toMatchObject({
-    textId: 'season.review.confirm', context: { version: 'v0.3-B3', turn: 4, work: 'wait' },
+    textId: 'season.review.confirm', context: { version: 'v0.3-B3-R1', turn: 4, work: 'wait' },
   });
   expect(await rawSave(page)).toBe(original);
   await expect(page).toHaveURL(url + '#review');
@@ -352,6 +352,13 @@ test('entry, new game, browser history and continue preserve a reserved task', a
   await expect(page.locator('#entry-continue')).toHaveClass(/\bprimary\b/);
   await page.goForward();
   await expect(page).toHaveURL(villageUrl);
+  await expect(text(page, 'plan.work')).toHaveText('농지 확대');
+  expect(await rawSave(page)).toBe(planned);
+
+  await page.goBack();
+  await select(page, '#entry-continue');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(page.locator('#confirm-dialog')).toBeHidden();
   await expect(text(page, 'plan.work')).toHaveText('농지 확대');
   expect(await rawSave(page)).toBe(planned);
 
@@ -507,7 +514,128 @@ test('picking an entry action leaves game storage untouched and retains older fe
   await select(page, '#feedback-editor [type="submit"]');
   const records = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), FEEDBACK_KEY);
   expect(records[0]).toEqual(old);
-  expect(records[1]).toMatchObject({ textId: 'entry.new', context: { version: 'v0.3-B3', season: '진입 화면' } });
+  expect(records[1]).toMatchObject({ textId: 'entry.new', context: { version: 'v0.3-B3-R1', season: '진입 화면' } });
   expect(await rawSave(page)).toBeNull();
   await expect(page).toHaveURL(url);
+});
+
+test('protected play keeps its season and plan on cancel and starts over only after approval', async ({ page }) => {
+  const damaged = '{broken';
+  await start(page, damaged);
+  await openPlace(page, 'farm');
+  await select(page, '#work-farm');
+  await returnToVillage(page);
+  await review(page, planWork(newGame(), 'farm'));
+  await select(page, '#confirm-season');
+  await finish(page);
+  await openPlace(page, 'store');
+  await select(page, '#work-store');
+  await returnToVillage(page);
+  await page.goBack();
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+
+  await select(page, '#entry-protected');
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await expect(text(page, 'save.confirm.detail')).toHaveText('저장되지 않은 진행 내용과 작업 계획이 사라집니다.');
+  await expectNoHorizontalScroll(page);
+  await select(page, '#confirm-dialog [value="cancel"]');
+  await expect(page.locator('#entry-protected')).toBeFocused();
+  await select(page, '#entry-return');
+  await expect(text(page, 'hero.season')).toHaveText('1년차 여름');
+  await expect(text(page, 'stat.food.value')).toHaveText('6개');
+  await expect(text(page, 'plan.work')).toHaveText('저장 시설 확충');
+  expect(await rawSave(page)).toBe(damaged);
+
+  await page.goBack();
+  await select(page, '#entry-protected');
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(text(page, 'hero.season')).toHaveText('1년차 봄');
+  await expect(text(page, 'plan.work')).toHaveText('정착지 유지');
+  await expect(page.locator('#storage-notice')).toBeVisible();
+  expect(await rawSave(page)).toBe(damaged);
+});
+
+test('continue protects the unsaved plan after an automatic write fails', async ({ page }) => {
+  const original = JSON.stringify(b1Save);
+  await start(page, original);
+  await page.evaluate((key) => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('Save unavailable', 'QuotaExceededError');
+      return setItem.call(this, name, value);
+    };
+  }, SAVE_KEY);
+  await openPlace(page, 'home');
+  await select(page, '#work-home');
+  await select(page, '#welcome');
+  await expect(page.locator('#storage-notice')).toBeVisible();
+  await returnToVillage(page);
+  await page.goBack();
+
+  await select(page, '#entry-continue');
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await select(page, '#confirm-dialog [value="cancel"]');
+  await select(page, '#entry-return');
+  await expect(text(page, 'plan.work')).toHaveText('거주 공간 확대');
+  await expect(text(page, 'plan.welcome')).toContainText('새 가구 맞이하기');
+  expect(await rawSave(page)).toBe(original);
+
+  await page.goBack();
+  await select(page, '#entry-continue');
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(text(page, 'plan.work')).toHaveText('정착지 유지');
+  await expect(text(page, 'plan.welcome')).toHaveCount(0);
+  await expect(page.locator('#storage-notice')).toBeHidden();
+  expect(await rawSave(page)).toBe(original);
+});
+
+test('a different tab changes the save during confirmation without replacing current play', async ({ page, context }) => {
+  await start(page, JSON.stringify(b1Save));
+  const other = await context.newPage();
+  await entry(other);
+  await page.bringToFront();
+  const spring = advance(b1Save);
+  const summer = advance(spring);
+  const autumn = advance(summer);
+  async function writeFromOtherTab(game) {
+    await other.evaluate(([key, raw]) => localStorage.setItem(key, raw), [SAVE_KEY, JSON.stringify(game)]);
+  }
+
+  await writeFromOtherTab(spring);
+  await openPlace(page, 'farm');
+  await select(page, '#work-farm');
+  await expect(page.locator('#storage-notice')).toBeVisible();
+  expect(await saved(page)).toEqual(spring);
+  await returnToVillage(page);
+  await page.goBack();
+
+  await select(page, '#entry-continue');
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await writeFromOtherTab(summer);
+  await select(page, '#confirm-dialog [value="cancel"]');
+  await expect(text(page, 'entry.save.summary')).toContainText('2년차 가을');
+  await expect(page.locator('#entry-return')).toBeVisible();
+
+  await select(page, '#entry-continue');
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await writeFromOtherTab(autumn);
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(url);
+  await expect(text(page, 'entry.message')).toContainText('저장이 바뀌었습니다');
+  await expect(text(page, 'entry.save.summary')).toContainText('2년차 겨울');
+  expect(await saved(page)).toEqual(autumn);
+
+  await select(page, '#entry-return');
+  await expect(text(page, 'hero.season')).toHaveText('2년차 봄');
+  await expect(text(page, 'plan.work')).toHaveText('농지 확대');
+  await page.goBack();
+  await select(page, '#entry-continue');
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(text(page, 'hero.season')).toHaveText('2년차 겨울');
+  expect(await saved(page)).toEqual(autumn);
 });

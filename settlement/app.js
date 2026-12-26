@@ -15,7 +15,8 @@ const input = document.querySelector('#import-file');
 const viewPositions = new Map();
 const entryUrl = location.pathname + location.search;
 const villageUrl = entryUrl + '#village';
-const version = 'v0.3-B3';
+const version = 'v0.3-B3-R1';
+const saveChangedMessage = '다른 탭에서 브라우저 저장이 바뀌었습니다. 저장을 다시 확인해 주세요.';
 
 let entrySave = readBrowserSave();
 let runId = history.state?.settlementRun ?? null;
@@ -68,7 +69,7 @@ function reportSave(outcome, success) {
   syncSaveNotice();
   if (outcome === 'conflict') {
     if (place === 'entry') refreshEntry();
-    announce('다른 탭에서 브라우저 저장이 바뀌었습니다. 저장을 다시 확인해 주세요.', true);
+    announce(saveChangedMessage, true);
   } else if (outcome === 'unavailable') {
     announce('브라우저에 저장할 수 없습니다. 저장 메뉴에서 파일로 내보낼 수 있습니다.', true);
   } else if (success) {
@@ -118,8 +119,8 @@ function renderFocus(id, scroll = 0) {
   }
 }
 
-function refreshEntry() {
-  entrySave = readBrowserSave();
+function refreshEntry(snapshot = readBrowserSave()) {
+  entrySave = snapshot;
   renderFocus(document.activeElement.id, window.scrollY);
 }
 
@@ -181,24 +182,42 @@ function changeState(game, start = false) {
   }
 }
 
-function continueGame() {
+async function confirmEntryReplacement(snapshot, title, action) {
+  const current = state;
+  if (!current || (snapshot.kind === 'valid' && JSON.stringify(current) === JSON.stringify(snapshot.game))) return true;
+
+  const confirmed = await confirmChange(title, '저장되지 않은 진행 내용과 작업 계획이 사라집니다.', action);
+  if (place !== 'entry' || state !== current) return false;
+
+  const latest = readBrowserSave();
+  if (latest.raw !== snapshot.raw) {
+    refreshEntry(latest);
+    announce(saveChangedMessage, true);
+    return false;
+  }
+  return confirmed;
+}
+
+async function continueGame() {
   const snapshot = readBrowserSave();
   if (snapshot.kind !== 'valid') {
     refreshEntry();
     announce('이어갈 수 있는 브라우저 저장이 없습니다.', true);
     return;
   }
+  if (!await confirmEntryReplacement(snapshot, '브라우저 저장을 불러올까요?', '이어하기')) return;
   baseline = snapshot.raw;
   storagePaused = false;
   changeState(snapshot.game);
 }
 
-function startProtected() {
+async function startProtected() {
   const snapshot = readBrowserSave();
   if (snapshot.kind !== 'damaged') {
     refreshEntry();
     return;
   }
+  if (!await confirmEntryReplacement(snapshot, '저장 없이 다시 시작할까요?', '저장 없이 시작')) return;
   baseline = snapshot.raw;
   storagePaused = true;
   changeState(newGame());
