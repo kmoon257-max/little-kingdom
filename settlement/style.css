@@ -79,11 +79,12 @@ main { padding-top: 18px; }
 .section-heading h2, .game-over h2, dialog h2 { font: 800 20px/1.45 var(--serif); letter-spacing: -.055em; }
 .section-heading > span { color: var(--muted); font-size: 12px; font-weight: 600; }
 .forecast-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #ebe4d6; font-size: 13px; }
-.forecast-rows dt { color: var(--muted); }
-.forecast-rows dd { font-weight: 700; flex-shrink: 0; }
+.forecast-rows dt { color: var(--muted); word-break: keep-all; }
+.forecast-rows dd { font-weight: 700; text-align: right; }
 .forecast-rows .total { margin-top: 4px; padding: 12px 9px; border-bottom: 0; border-radius: 6px; background: #edf0e5; font-weight: 700; }
 .total dt { color: var(--forest); }
 .total dd { font-size: 16px; color: var(--forest); }
+.metric-delta { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .next-forecast { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 14px; margin-top: 12px; border-top: 1px solid #ebe4d6; font-size: 12px; }
 .next-forecast small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
 .next-forecast > strong { text-align: right; }
@@ -91,20 +92,39 @@ main { padding-top: 18px; }
 .warning, .note, .live.visible { padding: 9px 11px; margin-top: 10px; background: #f5eee1; color: var(--muted); border-radius: 6px; font-size: 12px; line-height: 1.7; word-break: keep-all; }
 .warning, .live.visible { color: var(--warn); background: #f8ece1; }
 .live.visible { width: min(1088px, calc(100% - 56px)); margin: 0 auto 15px; }
-.choice { width: 100%; min-height: 53px; padding: 8px 11px; border: 1px solid #d9d0bf; border-radius: 7px; background: #fcf9f0; color: var(--ink); display: flex; align-items: center; gap: 9px; text-align: left; }
-.choice[aria-pressed="true"], .plan-actions [aria-pressed="true"] { border-color: #788a72; background: #e8eddf; }
-.choice:hover { border-color: #788a72; }
-.choice strong, .welcome strong { display: block; font-size: 14px; }
-.choice small, .welcome small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.6; word-break: keep-all; }
-.welcome { min-height: 44px; margin-top: 11px; padding: 10px; border: 1px solid #cfc5aa; border-radius: 7px; background: #f8f0d9; display: flex; gap: 8px; align-items: flex-start; }
-.welcome input { margin: 4px 0 0; accent-color: #365944; }
+.work-option { padding: 13px; border: 1px solid #d9d0bf; border-radius: 8px; background: #fcf9f0; }
+.option-heading { display: flex; align-items: center; gap: 9px; }
+.option-heading h2, .welcome-option h2 { font: 800 17px/1.45 var(--serif); }
+.option-facts { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; line-height: 1.5; }
+.option-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
+.option-facts dt { flex-shrink: 0; color: var(--muted); }
+.option-facts dd { font-weight: 700; text-align: right; word-break: keep-all; }
+.section-context, .option-context { font-size: 12px; color: var(--muted); line-height: 1.65; word-break: keep-all; }
+.option-context { margin-top: 8px; }
+.comparison-label { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
+.option-select { width: 100%; margin-top: 11px; }
+.option-select[aria-pressed="true"] { border-color: #788a72; background: #e8eddf; }
+.welcome-option { border-top: 1px solid var(--line); padding-top: 14px; }
+.welcome { min-height: 44px; margin-top: 11px; padding: 10px; border: 1px solid #cfc5aa; border-radius: 7px; background: #f8f0d9; display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
+.welcome input { margin: 0; accent-color: #365944; }
+.season-detail .detail-header { margin-bottom: 10px; }
+.season-detail > .last { margin-top: 0; }
+.result-heading { align-items: baseline; flex-wrap: wrap; }
+.result-heading > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.season-detail > .option-facts, .outcome-changes { margin-block: 10px; padding: 10px; border-radius: 6px; background: #f7f3e8; }
+.next-season { margin-top: 14px; }
+.wait-option { margin-top: 9px; }
+.wait-option summary { display: list-item; padding: 10px 2px; color: var(--forest); cursor: pointer; font-size: 13px; }
+.wait-option summary:focus-visible { outline: 2px solid #8d6b3c; outline-offset: 2px; }
+.wait-option .work-option { margin-top: 4px; }
+.season-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .plan-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 11px 14px; margin-top: 14px; border: 1px solid #d4cbb9; border-radius: 9px; background: #faf7ef; box-shadow: 0 -2px 10px #33230d12; }
 .plan-info { min-width: 0; }
 .plan-info h2 { color: var(--muted); font-size: 12px; }
 .plan-current { margin-top: 2px; font-size: 14px; line-height: 1.5; word-break: keep-all; }
 .plan-current span { color: var(--muted); font-size: 12px; }
-.plan-actions { display: flex; gap: 7px; }
+.plan-notice { color: var(--warn); font-size: 12px; margin-top: 3px; word-break: keep-all; }
 .advance span { font: 19px/1 Georgia, serif; }
 .game-over { margin-top: 14px; }
 .last .section-heading { margin-bottom: 6px; }
@@ -140,6 +160,7 @@ dialog p { margin-top: 8px; color: var(--muted); }
   .place-link { min-height: 48px; }
   .panel { padding: 14px; }
   .detail { min-height: max(300px, calc(100svh - 230px)); }
+  .season-detail { min-height: 0; }
   .detail-header { position: sticky; top: 0; z-index: 1; padding-block: 6px; background: var(--card); }
   body.feedback-picking .detail-header { position: static; }
   .section-heading h2, .game-over h2 { font-size: 18px; }
@@ -148,10 +169,12 @@ dialog p { margin-top: 8px; color: var(--muted); }
 @media (max-width: 480px) {
   html { scroll-padding-bottom: 105px; }
   .plan-bar { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 10px; padding: 9px 10px; }
-  .plan-info { display: flex; align-items: baseline; gap: 8px; }
+  .plan-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
   .plan-info h2 { flex: 0 0 auto; }
+  .plan-notice { flex-basis: 100%; }
   .plan-current { margin-top: 0; font-size: 13px; }
-  .plan-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .plan-actions .button { width: 100%; }
+  .season-actions .button { flex: 1 1 auto; }
 }
 
 /* 문장 피드백: 선택 중에만 게임 화면을 표시한다. */

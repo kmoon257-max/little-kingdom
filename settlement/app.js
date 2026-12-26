@@ -1,7 +1,7 @@
 import { advance, newGame, planWelcome, planWork, seasonName } from './game.js';
 import { decodeSave, MAX_SAVE_SIZE, SAVE_KEY } from './storage.js';
 import { setupFeedback } from './feedback.js';
-import { food, places, villageView } from './views.js';
+import { places, villageView, welcomeCancellation } from './views.js';
 
 const main = document.querySelector('#main');
 const saveDialog = document.querySelector('#save-dialog');
@@ -9,9 +9,10 @@ const confirmDialog = document.querySelector('#confirm-dialog');
 const live = document.querySelector('#live');
 const input = document.querySelector('#import-file');
 const viewPositions = new Map();
+const villageUrl = location.pathname + location.search;
 let state = newGame();
 let storagePaused = false;
-let place = currentPlace();
+let welcomeCancelled = false;
 
 history.scrollRestoration = 'manual';
 
@@ -27,6 +28,11 @@ try {
 } catch (error) {
   storagePaused = true;
   announce(`브라우저 저장을 읽지 못했습니다. ${error.message} 자동 저장을 일시 중지했습니다.`, true);
+}
+
+let place = currentPlace();
+if (!place && ['#review', '#result'].includes(location.hash)) {
+  history.replaceState(null, '', villageUrl);
 }
 
 function save(force = false) {
@@ -46,11 +52,13 @@ function save(force = false) {
 
 function currentPlace() {
   const key = location.hash.slice(1);
+  if (key === 'review' && state.households) return key;
+  if (key === 'result' && state.last) return key;
   return Object.hasOwn(places, key) ? key : null;
 }
 
 function render() {
-  main.innerHTML = villageView(state, place);
+  main.innerHTML = villageView(state, place, welcomeCancelled);
 }
 
 function renderFocus(id, scroll) {
@@ -64,23 +72,38 @@ function syncPlace(focusId = document.activeElement.id) {
   const next = currentPlace();
   if (next === place) return;
 
-  viewPositions.set(place, { focusId, scroll: window.scrollY });
+  if (place !== 'review' && place !== 'result') {
+    viewPositions.set(place, { focusId, scroll: window.scrollY });
+  }
   if (!document.getElementById('feedback-pick-bar').hidden) {
     document.getElementById('feedback-cancel-pick').click();
   }
   const previous = place;
   place = next;
   const position = viewPositions.get(place);
-  const destination = place ? position?.focusId : `place-${previous}`;
+  const destination = !place && Object.hasOwn(places, previous)
+    ? `place-${previous}` : position?.focusId;
   renderFocus(destination, position?.scroll ?? 0);
 }
 
-function returnToVillage() {
-  if (history.state?.fromVillage) {
+function returnToPreviousScreen() {
+  if (history.state?.returnOnBack) {
     history.back();
   } else {
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', villageUrl);
     syncPlace();
+  }
+}
+
+function changeState(replacement) {
+  state = replacement;
+  welcomeCancelled = false;
+  if (saveDialog.open) saveDialog.close();
+  if (currentPlace() !== place) {
+    history.replaceState(null, '', villageUrl);
+    syncPlace();
+  } else {
+    renderFocus('view-title', 0);
   }
 }
 
@@ -94,6 +117,7 @@ document.querySelector('.skip').addEventListener('click', (event) => {
 main.addEventListener('change', (event) => {
   if (event.target.id !== 'welcome') return;
   state = planWelcome(state, event.target.checked);
+  welcomeCancelled = false;
   renderFocus('welcome', window.scrollY);
   save();
 });
@@ -102,23 +126,37 @@ main.addEventListener('click', (event) => {
   const link = event.target.closest('[data-place]');
   if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
-    history.pushState({ fromVillage: true }, '', link.hash);
+    history.pushState({ returnOnBack: true }, '', link.hash);
     syncPlace(link.id);
     return;
   }
 
   const button = event.target.closest('button');
-  if (button?.id === 'return-village') {
-    returnToVillage();
+  if (button?.id === 'return-village' || button?.id === 'cancel-season') {
+    if (button.id === 'cancel-season') button.disabled = true;
+    returnToPreviousScreen();
   } else if (button?.dataset.work && button.dataset.work !== state.work) {
-    state = planWork(state, button.dataset.work);
-    renderFocus(button.id, window.scrollY);
-    save();
+    const planned = planWork(state, button.dataset.work);
+    welcomeCancelled = state.welcome && !planned.welcome;
+    state = planned;
+    if (place === 'review') renderFocus('view-title', 0);
+    else renderFocus(button.id, window.scrollY);
+    if (save() && welcomeCancelled) {
+      announce(welcomeCancellation);
+    }
   } else if (button?.id === 'advance') {
+    history.pushState({ returnOnBack: true }, '', '#review');
+    syncPlace(button.id);
+  } else if (button?.id === 'confirm-season' && place === 'review' && state.households) {
     state = advance(state);
-    renderFocus(state.households ? 'advance' : 'restart', window.scrollY);
-    if (!state.households) document.getElementById('restart').scrollIntoView({ block: 'nearest' });
-    if (save()) announce(`${seasonName(state.turn - 1)} 결산. 남은 식량 ${food(state.food)}.${state.last.becameVillage ? ' 마을에 도달했습니다.' : ''}`);
+    welcomeCancelled = false;
+    history.replaceState(null, '', '#result');
+    syncPlace();
+    save();
+  } else if (button?.id === 'finish-season') {
+    viewPositions.delete(null);
+    history.pushState(null, '', villageUrl);
+    syncPlace();
   } else if (button?.id === 'restart') {
     restart();
   }
@@ -134,9 +172,7 @@ function confirmChange(text) {
 }
 
 function replace(replacement, message) {
-  state = replacement;
-  if (saveDialog.open) saveDialog.close();
-  renderFocus('view-title', 0);
+  changeState(replacement);
   if (save(true)) announce(message);
 }
 
@@ -164,10 +200,8 @@ async function loadBrowser() {
     if (raw === null) return announce('이 브라우저에 저장된 정착지가 없습니다.');
     const replacement = decodeSave(raw);
     if (await confirmChange('이 브라우저에 저장한 정착지에서 이어서 플레이합니다.')) {
-      state = replacement;
       storagePaused = false;
-      saveDialog.close();
-      renderFocus('view-title', 0);
+      changeState(replacement);
       announce('브라우저 저장을 불러왔습니다.');
     }
   } catch (error) {
@@ -210,7 +244,7 @@ input.addEventListener('change', async () => {
 render();
 setupFeedback({
   context: (region) => ({
-    version: 'v0.3-B1', turn: region === '지난 계절 결산' ? Math.max(0, state.turn - 1) : state.turn,
+    version: 'v0.3-B2', turn: region === '지난 계절 결산' ? Math.max(0, state.turn - 1) : state.turn,
     season: seasonName(region === '지난 계절 결산' ? Math.max(0, state.turn - 1) : state.turn),
     work: region === '지난 계절 결산' ? state.last?.work : state.work, households: state.households, food: state.food, fields: state.fields,
     homes: state.homes, welcome: state.welcome, hunger: state.hunger, villageReached: state.villageReached,
