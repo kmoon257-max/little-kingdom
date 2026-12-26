@@ -1,5 +1,6 @@
 import { advance, availableWork, forecast, newGame, planWelcome, planWork, RULES, seasonName } from './game.js';
 import { decodeSave, MAX_SAVE_SIZE, SAVE_KEY } from './storage.js';
+import { setupFeedback } from './feedback.js';
 
 const main = document.querySelector('#main');
 const saveDialog = document.querySelector('#save-dialog');
@@ -49,8 +50,8 @@ function save(force = false) {
   }
 }
 
-function stat(label, value, note, icon) {
-  return `<article class="stat"><span class="stat-icon" aria-hidden="true">${icon}</span><h2>${label}</h2><strong>${value}</strong><small>${note}</small></article>`;
+function stat(id, label, value, note, icon) {
+  return `<article class="stat" data-feedback-region="${label}"><span class="stat-icon" aria-hidden="true">${icon}</span><h2 data-feedback-id="stat.${id}.label">${label}</h2><strong data-feedback-id="stat.${id}.value">${value}</strong><small data-feedback-id="stat.${id}.note">${note}</small></article>`;
 }
 
 function guidance() {
@@ -65,15 +66,15 @@ function guidance() {
 
 function overview() {
   const heading = state.households ? (state.villageReached ? '작은 마을' : '작은 정착지') : '정착지가 비었습니다';
-  return `<section class="hero">
-    <div class="hero-content"><div class="season">${state.households ? seasonName(state.turn) : seasonName(state.turn - 1)}</div>
-    <h1>${heading}</h1><p>${guidance()}</p></div>
+  return `<section class="hero" data-feedback-region="정착지 전경">
+    <div class="hero-content"><div class="season" data-feedback-id="hero.season">${state.households ? seasonName(state.turn) : seasonName(state.turn - 1)}</div>
+    <h1 data-feedback-id="hero.heading">${heading}</h1><p data-feedback-id="hero.guidance">${guidance()}</p></div>
   </section>
   <section class="stats" aria-label="정착지 현황">
-    ${stat('인구', `${number(state.households * RULES.peoplePerHousehold)}<span>명</span>`, homes(state.households), '♙')}
-    ${stat('비축 식량', `${number(state.food)}<span>개</span>`, `저장 한도 ${food(state.capacity)}`, '▤')}
-    ${stat('농지', `${number(state.fields)}<span>필지</span>`, `최대 경작 ${number(state.households * RULES.plotsPerHousehold)}필지`, '❧')}
-    ${stat('거주 공간', `${number(state.homes)}<span>가구</span>`, `빈자리 ${homes(state.homes - state.households)}`, '⌂')}
+    ${stat('population', '인구', `${number(state.households * RULES.peoplePerHousehold)}<span>명</span>`, homes(state.households), '♙')}
+    ${stat('food', '비축 식량', `${number(state.food)}<span>개</span>`, `저장 한도 ${food(state.capacity)}`, '▤')}
+    ${stat('fields', '농지', `${number(state.fields)}<span>필지</span>`, `최대 경작 ${number(state.households * RULES.plotsPerHousehold)}필지`, '❧')}
+    ${stat('homes', '거주 공간', `${number(state.homes)}<span>가구</span>`, `빈자리 ${homes(state.homes - state.households)}`, '⌂')}
   </section>`;
 }
 
@@ -83,37 +84,37 @@ function forecastPanel(result) {
   if (current.shortage) notes.push(`식량이 ${food(current.shortage)} 부족할 전망입니다.`);
   if (result.departures) notes.push(`${homes(result.departures)}가 떠날 전망입니다.`);
   if (current.overflow) notes.push(`저장 한도를 넘는 식량 ${food(current.overflow)}는 남길 수 없습니다.`);
-  return `<section class="panel forecast" aria-labelledby="forecast-title">
-    <header class="section-heading"><h2 id="forecast-title">식량 전망</h2><span>${seasonName(state.turn)}</span></header>
+  return `<section class="panel forecast" aria-labelledby="forecast-title" data-feedback-region="식량 전망">
+    <header class="section-heading"><h2 id="forecast-title" data-feedback-id="forecast.title">식량 전망</h2><span data-feedback-id="forecast.season">${seasonName(state.turn)}</span></header>
     <dl class="forecast-rows">
-      <div><dt>예상 수확</dt><dd>+${food(current.harvest)}</dd></div>
-      <div><dt>필요 식량</dt><dd>${food(current.needed)}</dd></div>
-      <div class="total"><dt>계절 말 예상 비축량</dt><dd>${food(current.food)}</dd></div>
+      <div><dt data-feedback-id="forecast.harvest.label">예상 수확</dt><dd data-feedback-id="forecast.harvest.value">+${food(current.harvest)}</dd></div>
+      <div><dt data-feedback-id="forecast.needed.label">필요 식량</dt><dd data-feedback-id="forecast.needed.value">${food(current.needed)}</dd></div>
+      <div class="total"><dt data-feedback-id="forecast.stock.label">계절 말 예상 비축량</dt><dd data-feedback-id="forecast.stock.value">${food(current.food)}</dd></div>
     </dl>
-    ${notes.length ? `<p class="${current.shortage ? 'warning' : 'note'}">${notes.join(' ')}</p>` : ''}
+    ${notes.length ? `<p class="${current.shortage ? 'warning' : 'note'}" data-feedback-id="forecast.notes">${notes.join(' ')}</p>` : ''}
     <div class="next-forecast">
-      <div><strong>다음 계절 · ${seasonName(state.turn + 1)}</strong>
-      <small>${next ? `예상 수확 ${food(next.harvest)} · 필요 ${food(next.needed)}` : '남는 주민이 없어 수확이 중단됩니다.'}</small></div>
-      ${next ? `<strong class="${next.shortage ? 'short' : ''}">${next.shortage ? `${food(next.shortage)} 부족` : `비축 ${food(next.food)}`}</strong>` : ''}
+      <div><strong data-feedback-id="forecast.next.heading">다음 계절 · ${seasonName(state.turn + 1)}</strong>
+      <small data-feedback-id="forecast.next.detail">${next ? `예상 수확 ${food(next.harvest)} · 필요 ${food(next.needed)}` : '남는 주민이 없어 수확이 중단됩니다.'}</small></div>
+      ${next ? `<strong data-feedback-id="forecast.next.result" class="${next.shortage ? 'short' : ''}">${next.shortage ? `${food(next.shortage)} 부족` : `비축 ${food(next.food)}`}</strong>` : ''}
     </div>
   </section>`;
 }
 
 function workPanel(result) {
-  return `<section class="panel work" aria-labelledby="work-title">
-    <header class="section-heading"><h2 id="work-title">이번 계절의 작업</h2><span>한 가지 선택</span></header>
+  return `<section class="panel work" aria-labelledby="work-title" data-feedback-region="계절 작업">
+    <header class="section-heading"><h2 id="work-title" data-feedback-id="work.title">이번 계절의 작업</h2><span data-feedback-id="work.instruction">한 가지 선택</span></header>
     <fieldset class="choices">
       <legend class="sr-only">이번 계절의 작업 한 가지 선택</legend>
       ${availableWork(state).map((id) => {
         const [title, detail, icon] = workInfo[id];
         return `<label class="choice"><span class="work-icon" aria-hidden="true">${icon}</span>
-          <span class="choice-text"><strong>${title}</strong><small>${detail}</small></span>
+          <span class="choice-text"><strong data-feedback-id="work.${id}.title">${title}</strong><small data-feedback-id="work.${id}.detail">${detail}</small></span>
           <input type="radio" id="work-${id}" name="work" value="${id}" ${state.work === id ? 'checked' : ''}></label>`;
       }).join('')}
     </fieldset>
-    ${result.canWelcome ? `<label class="welcome"><input type="checkbox" id="welcome" ${state.welcome ? 'checked' : ''}><span><strong>새 가구 맞이하기</strong><small>계절 말에 한 가구가 들어옵니다. 다음 계절까지 먹을 식량과 거주 공간이 있습니다.</small></span></label>`
-      : state.turn >= 4 && result.homes > result.households ? '<p class="note">빈집은 있지만 새 가구를 맞이하려면 다음 계절까지 먹을 식량이 필요합니다.</p>' : ''}
-    <button class="button primary advance" type="button" id="advance">계절 진행 <span aria-hidden="true">→</span></button>
+    ${result.canWelcome ? `<label class="welcome"><input type="checkbox" id="welcome" ${state.welcome ? 'checked' : ''}><span><strong data-feedback-id="work.welcome.title">새 가구 맞이하기</strong><small data-feedback-id="work.welcome.detail">계절 말에 한 가구가 들어옵니다. 다음 계절까지 먹을 식량과 거주 공간이 있습니다.</small></span></label>`
+      : state.turn >= 4 && result.homes > result.households ? '<p class="note" data-feedback-id="work.welcome.unavailable">빈집은 있지만 새 가구를 맞이하려면 다음 계절까지 먹을 식량이 필요합니다.</p>' : ''}
+    <button class="button primary advance" type="button" id="advance" data-feedback-id="work.advance">계절 진행 <span aria-hidden="true">→</span></button>
   </section>`;
 }
 
@@ -126,10 +127,10 @@ function lastSeason() {
   if (last.arrivals) lines.push(`새 가구가 ${homes(last.arrivals)} 들어왔습니다.`);
   if (last.overflow) lines.push(`저장 한도를 넘긴 식량 ${food(last.overflow)}를 남기지 못했습니다.`);
   if (last.becameVillage) lines.push('여섯 가구가 모여 마을에 도달했습니다.');
-  return `<section class="panel last">
-    <header class="section-heading"><h2>${seasonName(state.turn - 1)} 결산</h2><span>${workInfo[last.work][0]}</span></header>
-    <p>수확 ${food(last.harvest)} · 소비 ${food(last.consumed)} · 남은 식량 ${food(last.food)}</p>
-    ${lines.length ? `<p class="${last.shortage ? 'short' : ''}">${lines.join(' ')}</p>` : ''}
+  return `<section class="panel last" data-feedback-region="지난 계절 결산">
+    <header class="section-heading"><h2 data-feedback-id="last.heading">${seasonName(state.turn - 1)} 결산</h2><span data-feedback-id="last.work">${workInfo[last.work][0]}</span></header>
+    <p data-feedback-id="last.summary">수확 ${food(last.harvest)} · 소비 ${food(last.consumed)} · 남은 식량 ${food(last.food)}</p>
+    ${lines.length ? `<p class="${last.shortage ? 'short' : ''}" data-feedback-id="last.notes">${lines.join(' ')}</p>` : ''}
   </section>`;
 }
 
@@ -138,9 +139,9 @@ function render() {
   if (state.households) {
     const result = forecast(state);
     play = `<div class="play-grid">${forecastPanel(result)}${workPanel(result)}</div>
-      <p class="goal">${state.villageReached ? '도달한 단계 · 마을' : `성장 목표 · ${RULES.villageHouseholds}가구의 마을`}</p>`;
+      <p class="goal" data-feedback-id="goal.progress" data-feedback-region="성장 목표">${state.villageReached ? '도달한 단계 · 마을' : `성장 목표 · ${RULES.villageHouseholds}가구의 마을`}</p>`;
   } else {
-    play = '<section class="panel game-over"><h2>정착을 다시 시작할 수 있습니다</h2><button class="button primary" id="restart" type="button">다시 시작</button></section>';
+    play = '<section class="panel game-over" data-feedback-region="정착 종료"><h2 data-feedback-id="end.heading">정착을 다시 시작할 수 있습니다</h2><button class="button primary" id="restart" type="button" data-feedback-id="end.restart">다시 시작</button></section>';
   }
   main.innerHTML = overview() + play + lastSeason();
 }
@@ -258,3 +259,11 @@ input.addEventListener('change', async () => {
 });
 
 render();
+setupFeedback({
+  context: (region) => ({
+    version: 'v0.2.1', turn: region === '지난 계절 결산' ? Math.max(0, state.turn - 1) : state.turn,
+    season: seasonName(region === '지난 계절 결산' ? Math.max(0, state.turn - 1) : state.turn),
+    work: region === '지난 계절 결산' ? state.last?.work : state.work, households: state.households, food: state.food, fields: state.fields,
+    homes: state.homes, welcome: state.welcome, hunger: state.hunger, villageReached: state.villageReached,
+  }),
+});

@@ -121,3 +121,26 @@ dialog p { margin-top: 8px; color: var(--muted); }
   .panel { padding: 14px; }
   .section-heading h2, .game-over h2 { font-size: 18px; }
 }
+
+/* 문장 피드백: 선택 중에만 게임 화면을 표시한다. */
+[hidden] { display: none !important; }
+.header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#feedback-count { font: 600 11px/1 var(--sans); }
+.feedback-pick-bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: #f4e5ba; border: 1px solid #9a793f; border-radius: 7px; margin-top: 8px; font-size: 13px; }
+body.feedback-picking [data-feedback-id]:not(:empty) { outline: 1px dashed #ba924a; outline-offset: 2px; cursor: crosshair; }
+body.feedback-picking [data-feedback-id]:hover, body.feedback-picking [data-feedback-id]:focus-visible { outline: 2px solid #b67d24; outline-offset: 3px; }
+#feedback-dialog { width: min(560px, calc(100% - 28px)); max-height: calc(100% - 28px); overflow: auto; }
+#feedback-pick { width: 100%; margin-top: 12px; }
+.feedback-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.feedback-actions .button:disabled { opacity: .5; cursor: default; }
+.feedback-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.feedback-list li { border: 1px solid var(--line); border-radius: 7px; padding: 10px; overflow-wrap: anywhere; }
+.feedback-list small { color: var(--muted); font-size: 11px; }
+.feedback-list p, .feedback-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-original { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; margin: 10px 0 14px; padding: 10px; font-size: 13px; }
+#feedback-editor label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+#feedback-note { display: block; width: 100%; resize: vertical; min-height: 96px; padding: 10px; font: inherit; font-size: 13px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 6px; }
+#feedback-message { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .masthead { flex-wrap: wrap; padding-block: 8px; } .header-actions { width: 100%; } .header-actions .button { min-height: 36px; font-size: 12px; padding: 6px 9px; } }
+
+#feedback-message textarea { display: block; width: 100%; margin-top: 8px; font: inherit; }

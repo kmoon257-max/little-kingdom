@@ -16,13 +16,32 @@
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   <header class="site-header">
     <div class="wrap masthead">
-      <div class="brand"><span class="seal" aria-hidden="true">❧</span><span>작은 왕국의 헌법<small>정착지 실험판 v0.2</small></span></div>
-      <button class="button quiet" type="button" id="open-save">저장 및 불러오기</button>
+      <div class="brand"><span class="seal" aria-hidden="true">❧</span><span>작은 왕국의 헌법<small>정착지 실험판 v0.2.1</small></span></div>
+      <div class="header-actions"><button class="button quiet" type="button" id="open-feedback">문장 피드백<span id="feedback-count" hidden></span></button><button class="button quiet" type="button" id="open-save" data-feedback-id="header.save" data-feedback-region="상단 메뉴">저장 및 불러오기</button></div>
     </div>
   </header>
+  <div class="wrap feedback-pick-bar" id="feedback-pick-bar" hidden><span role="status">피드백을 남길 문장을 선택하세요. (Esc: 취소)</span><button class="button quiet" type="button" id="feedback-cancel-pick">취소</button></div>
   <main class="wrap" id="main"></main>
-  <div class="live" id="live" role="status" aria-live="polite"></div>
-  <footer class="wrap footer"><a href="../">왕국 버전으로 돌아가기 <span aria-hidden="true">↗</span></a><span>한 턴은 한 계절입니다.</span></footer>
+  <div class="live" id="live" role="status" aria-live="polite" data-feedback-id="notification.status" data-feedback-region="알림"></div>
+  <footer class="wrap footer"><a href="../">왕국 버전으로 돌아가기 <span aria-hidden="true">↗</span></a><span data-feedback-id="footer.turn" data-feedback-region="하단 안내">한 턴은 한 계절입니다.</span></footer>
+
+  <dialog id="feedback-dialog" aria-labelledby="feedback-title">
+    <div class="dialog-heading"><h2 id="feedback-title">문장 피드백</h2><form method="dialog"><button class="button quiet">닫기</button></form></div>
+    <div id="feedback-list-view">
+      <button class="button primary" id="feedback-pick" type="button">문장 선택</button>
+      <div class="feedback-actions"><button class="button quiet" id="feedback-copy" type="button">전체 복사</button><button class="button quiet" id="feedback-export" type="button">파일 내보내기</button></div>
+      <p id="feedback-empty">저장된 피드백이 없습니다.</p>
+      <ul id="feedback-list" class="feedback-list"></ul>
+    </div>
+    <form id="feedback-editor" hidden>
+      <p id="feedback-context"></p>
+      <div id="feedback-original" class="feedback-original"></div>
+      <label for="feedback-note">수정 문장 또는 의견</label>
+      <textarea id="feedback-note" rows="4" maxlength="4000" required placeholder="원하는 표현이나 수정 의견을 적어 주세요."></textarea>
+      <div class="feedback-actions"><button class="button quiet" id="feedback-back" type="button">취소</button><button class="button primary" type="submit">저장</button></div>
+    </form>
+    <p id="feedback-message" role="status"></p>
+  </dialog>
 
   <dialog id="save-dialog" aria-labelledby="save-title">
     <div class="dialog-heading"><h2 id="save-title">저장 및 불러오기</h2><form method="dialog"><button class="button quiet" aria-label="닫기">닫기</button></form></div>
