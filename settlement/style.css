@@ -43,6 +43,13 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .primary:hover { background: #315641; }
 
 main { padding-top: 18px; }
+.entry { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr); align-items: center; gap: 16px; }
+.entry .entry-landscape { aspect-ratio: 1.8; }
+.entry .entry-landscape img { object-position: 66% center; }
+.entry-save { margin-bottom: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.entry-actions { display: grid; gap: 8px; }
+.entry-panel .entry-warning { margin: 0 0 12px; }
+.entry-message:not(:empty) { margin-top: 10px; color: var(--warn); font-size: 13px; line-height: 1.6; word-break: keep-all; }
 .village-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 11px 15px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: #faf7ee; font-size: 13px; }
 .village-status > div { display: flex; align-items: baseline; gap: 7px; }
 .village-status dt, .village-status small { color: var(--muted); }
@@ -91,6 +98,7 @@ main { padding-top: 18px; }
 .short { color: var(--warn); }
 .warning, .note, .live.visible { padding: 9px 11px; margin-top: 10px; background: #f5eee1; color: var(--muted); border-radius: 6px; font-size: 12px; line-height: 1.7; word-break: keep-all; }
 .warning, .live.visible { color: var(--warn); background: #f8ece1; }
+.storage-notice { margin-top: 12px; }
 .live.visible { width: min(1088px, calc(100% - 56px)); margin: 0 auto 15px; }
 .work-option { padding: 13px; border: 1px solid #d9d0bf; border-radius: 8px; background: #fcf9f0; }
 .option-heading { display: flex; align-items: center; gap: 9px; }
@@ -133,7 +141,7 @@ main { padding-top: 18px; }
 .game-over { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; }
 .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 15px; border-top: 1px solid var(--line); margin-top: 23px; padding-block: 13px 20px; font-size: 11px; color: var(--muted); }
 
-dialog { width: min(445px, calc(100% - 28px)); padding: 20px; border: 1px solid #cbbda1; border-radius: 10px; color: var(--ink); background: var(--card); box-shadow: 0 12px 48px #131b1685; }
+dialog { width: min(445px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow-y: auto; padding: 20px; border: 1px solid #cbbda1; border-radius: 10px; color: var(--ink); background: var(--card); box-shadow: 0 12px 48px #131b1685; }
 dialog::backdrop { background: #19292088; }
 dialog p { margin-top: 8px; color: var(--muted); }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
@@ -148,6 +156,8 @@ dialog p { margin-top: 8px; color: var(--muted); }
   .seal { flex-basis: 32px; height: 32px; font-size: 18px; }
   #open-save { padding-inline: 8px; font-size: 12px; }
   main { padding-top: 12px; }
+  .entry { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .entry .entry-landscape { aspect-ratio: 2; min-height: 178px; }
   .village-status { gap: 5px 13px; padding: 9px 10px; margin-bottom: 9px; font-size: 12px; }
   .village-status > div { gap: 5px; }
   .village-status small { margin-left: 0; }
@@ -196,6 +206,11 @@ body.feedback-picking [data-feedback-id]:hover, body.feedback-picking [data-feed
 #feedback-editor label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 #feedback-note { display: block; width: 100%; resize: vertical; min-height: 96px; padding: 10px; font: inherit; font-size: 13px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 6px; }
 #feedback-message { overflow-wrap: anywhere; }
-@media (max-width: 480px) { .masthead { flex-wrap: wrap; padding-block: 8px; } .header-actions { width: 100%; } .header-actions .button { min-height: 44px; font-size: 12px; padding: 6px 9px; } }
+@media (max-width: 480px) {
+  .masthead { flex-wrap: wrap; padding-block: 8px; }
+  .header-actions { width: 100%; }
+  .header-actions:has(#open-save[hidden]) { width: auto; }
+  .header-actions .button { min-height: 44px; font-size: 12px; padding: 6px 9px; }
+}
 
 #feedback-message textarea { display: block; width: 100%; margin-top: 8px; font: inherit; }

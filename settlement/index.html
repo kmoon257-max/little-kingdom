@@ -16,11 +16,12 @@
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   <header class="site-header">
     <div class="wrap masthead">
-      <div class="brand" data-feedback-region="상단 메뉴"><span class="seal" aria-hidden="true">❧</span><span>작은 왕국의 헌법<small data-feedback-id="header.version">정착지 실험판 v0.3-B2</small></span></div>
-      <div class="header-actions"><button class="button quiet" type="button" id="open-feedback">문장 피드백<span id="feedback-count" hidden></span></button><button class="button quiet" type="button" id="open-save" data-feedback-id="header.save" data-feedback-region="상단 메뉴">저장 및 불러오기</button></div>
+      <div class="brand" data-feedback-region="상단 메뉴"><span class="seal" aria-hidden="true">❧</span><span>작은 왕국의 헌법<small data-feedback-id="header.version">정착지 실험판 v0.3-B3</small></span></div>
+      <div class="header-actions"><button class="button quiet" type="button" id="open-feedback">문장 피드백<span id="feedback-count" hidden></span></button><button class="button quiet" type="button" id="open-save" data-feedback-id="header.save" data-feedback-region="상단 메뉴" hidden>저장 및 불러오기</button></div>
     </div>
   </header>
   <div class="wrap feedback-pick-bar" id="feedback-pick-bar" hidden><span role="status">피드백을 남길 문장을 선택하세요. (Esc: 취소)</span><button class="button quiet" type="button" id="feedback-cancel-pick">취소</button></div>
+  <p class="wrap warning storage-notice" id="storage-notice" data-feedback-id="save.paused" data-feedback-region="저장 안내" hidden>자동 저장 중지 · 저장 메뉴에서 파일을 내보낼 수 있습니다.</p>
   <main class="wrap" id="main" tabindex="-1"></main>
   <div class="live" id="live" role="status" aria-live="polite" data-feedback-id="notification.status" data-feedback-region="알림"></div>
   <footer class="wrap footer"><a href="../">왕국 버전으로 돌아가기 <span aria-hidden="true">↗</span></a><span data-feedback-id="footer.turn" data-feedback-region="하단 안내">한 턴은 한 계절입니다.</span></footer>
@@ -43,7 +44,7 @@
     <p id="feedback-message" role="status"></p>
   </dialog>
 
-  <dialog id="save-dialog" aria-labelledby="save-title">
+  <dialog id="save-dialog" aria-labelledby="save-title" data-feedback-region="저장 및 불러오기">
     <div class="dialog-heading"><h2 id="save-title">저장 및 불러오기</h2><form method="dialog"><button class="button quiet" aria-label="닫기">닫기</button></form></div>
     <p>계획을 바꾸거나 계절을 마치면 이 브라우저에 자동으로 저장합니다.</p>
     <div class="save-actions">
@@ -53,16 +54,16 @@
       <button class="button quiet" type="button" data-save="import">파일 불러오기</button>
       <button class="button quiet" type="button" data-save="restart">처음부터 시작</button>
     </div>
-    <input type="file" id="import-file" accept=".json,application/json" hidden>
-    <p id="save-message" role="status"></p>
+    <p id="save-message" role="status" data-feedback-id="save.message"></p>
   </dialog>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
-    <h2 id="confirm-title">현재 정착지를 바꿀까요?</h2>
-    <p id="confirm-text"></p>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text" data-feedback-region="저장 확인">
+    <h2 id="confirm-title" data-feedback-id="save.confirm.title">현재 정착지를 바꿀까요?</h2>
+    <p id="confirm-text" data-feedback-id="save.confirm.detail"></p>
     <form method="dialog" class="confirm-actions">
-      <button class="button quiet" value="cancel" autofocus>취소</button>
-      <button class="button primary" value="yes">계속</button>
+      <button class="button quiet" value="cancel" data-feedback-id="save.confirm.cancel" autofocus>취소</button>
+      <button class="button primary" id="confirm-yes" value="yes" data-feedback-id="save.confirm.accept">계속</button>
     </form>
   </dialog>
 </body>

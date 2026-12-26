@@ -20,6 +20,35 @@ export const places = {
   record: ['계절 기록', '◷'],
 };
 
+const hamlet = '<img src="./assets/hamlet.webp" alt="" width="1600" height="533" fetchpriority="high">';
+
+export function entryView(save, canReturn) {
+  const game = save.game;
+  const damaged = save.kind === 'damaged';
+  const summary = game && `${seasonName(game.households ? game.turn : game.turn - 1)} · ${game.households ? homes(game.households) : '정착 종료'}`;
+  const importButton = `<button class="button ${damaged && !canReturn ? 'primary' : 'quiet'}" type="button" id="entry-import" data-feedback-id="entry.import">저장 파일 불러오기</button>`;
+  return `<section class="entry" aria-labelledby="view-title" data-feedback-region="진입 화면">
+    <div class="landscape entry-landscape">
+      ${hamlet}
+      <div class="landscape-caption"><h1 id="view-title" tabindex="-1" data-feedback-id="entry.heading">정착지</h1></div>
+    </div>
+    <div class="panel entry-panel">
+      ${game ? `<p class="entry-save" data-feedback-id="entry.save.summary">저장된 정착지 · ${summary}</p>` : ''}
+      ${damaged ? '<p class="warning entry-warning" data-feedback-id="entry.save.damaged">브라우저 저장을 읽을 수 없습니다. 저장 파일로 복구하거나 기존 저장을 보관한 채 시작할 수 있습니다.</p>' : ''}
+      ${save.kind === 'unavailable' ? '<p class="warning entry-warning" data-feedback-id="entry.save.unavailable">브라우저 저장을 사용할 수 없습니다. 진행 내용은 파일로 내보낼 수 있습니다.</p>' : ''}
+      <div class="entry-actions">
+        ${canReturn ? '<button class="button primary" type="button" id="entry-return" data-feedback-id="entry.return">현재 플레이로 돌아가기</button>' : ''}
+        ${game ? `<button class="button ${canReturn ? 'quiet' : 'primary'}" type="button" id="entry-continue" data-feedback-id="entry.continue">이어하기</button>` : ''}
+        ${damaged ? importButton : ''}
+        ${damaged ? '<button class="button quiet" type="button" id="entry-protected" data-feedback-id="entry.protected">저장 없이 시작</button>' : ''}
+        <button class="button ${game || canReturn || damaged ? 'quiet' : 'primary'}" type="button" id="entry-new" data-feedback-id="entry.new">새 게임</button>
+        ${damaged ? '' : importButton}
+      </div>
+      <p id="entry-message" class="entry-message" role="status" data-feedback-id="entry.message"></p>
+    </div>
+  </section>`;
+}
+
 function guidance(state) {
   if (!state.households) return '식량난 끝에 주민이 모두 떠났습니다.';
   if (state.villageReached) return '마을에 도달했습니다. 이어서 계절을 보내며 마을을 유지할 수 있습니다.';
@@ -27,7 +56,7 @@ function guidance(state) {
   if (state.turn === 0) return '세 가구의 첫 겨울을 준비하세요. 농지를 일구고 수확을 비축합니다.';
   if (state.turn === 1) return '저장 시설을 확충할 수 있습니다.';
   if (state.turn === 4) return '첫해를 넘겼습니다. 집과 식량을 마련해 새 가구를 맞이하세요.';
-  return '계절마다 한 가지 작업을 선택하고, 다음 계절까지 먹을 식량을 살펴보세요.';
+  return '계절마다 작업 한 가지를 계획할 수 있습니다. 다음 계절까지 먹을 식량을 살펴보세요.';
 }
 
 function statusBar(state) {
@@ -42,7 +71,7 @@ function statusBar(state) {
 function landscape(state, place) {
   const heading = state.households ? (state.villageReached ? '작은 마을' : '작은 정착지') : '정착지가 비었습니다';
   return `<div class="landscape" data-feedback-region="정착지 전경">
-    <img src="./assets/hamlet.webp" alt="" width="1600" height="533" fetchpriority="high">
+    ${hamlet}
     ${place ? '' : `<div class="landscape-caption">
       <h1 id="view-title" tabindex="-1" data-feedback-id="hero.heading">${heading}</h1>
       <p data-feedback-id="hero.guidance">${guidance(state)}</p>
@@ -214,12 +243,20 @@ function lastSeason(state, isResult = false) {
   </section>`;
 }
 
+function shortageAhead(balance, turn, id) {
+  return balance?.shortage
+    ? `<p class="warning" data-feedback-id="${id}">${seasonName(turn)}을 작업 없이 보내면 식량 ${food(balance.shortage)}가 부족할 전망입니다.</p>`
+    : '';
+}
+
 function seasonDetail(state, place, welcomeCancelled) {
   if (place === 'result') {
+    const outlook = state.households ? forecast(planWork(state, 'wait')).current : null;
     return `<section class="panel detail season-detail" aria-labelledby="view-title" data-feedback-region="계절 결산">
       ${lastSeason(state, true)}
       ${!state.households ? '<p class="warning" data-feedback-id="season.result.ended">주민이 모두 떠나 정착이 끝났습니다.</p>' : ''}
       ${state.households && state.hunger ? '<p class="option-context next-season" data-feedback-id="season.result.next">식량 부족의 여파로 이번 계절 수확량이 줄어듭니다.</p>' : ''}
+      ${shortageAhead(outlook, state.turn, 'season.result.shortage')}
       <div class="season-actions"><button class="button primary" type="button" id="finish-season" data-feedback-id="season.result.village">마을로 돌아가기</button></div>
     </section>`;
   }
@@ -234,6 +271,7 @@ function seasonDetail(state, place, welcomeCancelled) {
     </dl>
     ${expectedFood('season.review', result.current)}
     ${forecastNotes(result, 'season.review.notes')}
+    ${shortageAhead(result.next, state.turn + 1, 'season.review.shortage')}
     ${welcomeCancelled ? `<p class="warning" data-feedback-id="plan.welcome.cancelled">${welcomeCancellation}</p>` : ''}
     ${state.work !== 'wait' ? `<details class="wait-option">
       <summary data-feedback-id="season.review.wait">작업 취소 전망</summary>

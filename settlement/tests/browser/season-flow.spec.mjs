@@ -28,6 +28,7 @@ const b1Save = {
 
 let server;
 let url;
+let villageUrl;
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
@@ -49,6 +50,7 @@ test.beforeAll(async () => {
     server.listen(0, '127.0.0.1', resolve);
   });
   url = 'http://127.0.0.1:' + server.address().port + '/settlement/';
+  villageUrl = url + '#village';
 });
 
 test.afterAll(async () => {
@@ -61,15 +63,23 @@ const saved = async (page) => decodeSave(await rawSave(page));
 const number = new Intl.NumberFormat('ko-KR');
 const food = (amount) => number.format(amount) + '개';
 
-async function start(page, raw) {
+async function entry(page, raw) {
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
   await page.goto(url);
-  await expect(page.locator('#view-title')).toHaveText('작은 정착지');
   if (raw !== undefined) {
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [SAVE_KEY, raw]);
     await page.reload();
-    await expect(page.locator('#view-title')).toBeVisible();
   }
+  await expect(page.locator('#view-title')).toHaveText('정착지');
+}
+
+async function start(page, raw) {
+  await entry(page, raw);
+  if (raw === '{broken') await select(page, '#entry-protected');
+  else if (raw !== undefined) await select(page, '#entry-continue');
+  else await select(page, '#entry-new');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(page.locator('#view-title')).toHaveText('작은 정착지');
 }
 
 async function select(page, selector) {
@@ -85,7 +95,7 @@ async function openPlace(page, place) {
 
 async function returnToVillage(page) {
   await select(page, '#return-village');
-  await expect(page).toHaveURL(url);
+  await expect(page).toHaveURL(villageUrl);
 }
 
 async function expectProjection(page, id, balance) {
@@ -129,7 +139,7 @@ async function confirmSeason(page, state) {
 
 async function finish(page) {
   await select(page, '#finish-season');
-  await expect(page).toHaveURL(url);
+  await expect(page).toHaveURL(villageUrl);
 }
 
 test('farm candidate, navigation and cancel preserve the plan until a single confirmation', async ({ page }) => {
@@ -142,7 +152,7 @@ test('farm candidate, navigation and cancel preserve the plan until a single con
   await expect(text(page, 'work.farm.forecast.harvest.delta')).toHaveText('(+4개)');
   await expect(text(page, 'work.farm.forecast.stock.delta')).toHaveText('(+4개)');
   await expectNoHorizontalScroll(page);
-  expect(await rawSave(page)).toBeNull();
+  expect(await saved(page)).toEqual(initial);
   await select(page, '#work-farm');
   expect(await saved(page)).toEqual(farm);
 
@@ -162,7 +172,7 @@ test('farm candidate, navigation and cancel preserve the plan until a single con
   await confirmSeason(page, farm);
   await expect(text(page, 'last.work.change.value')).toHaveText('4필지 → 5필지');
   await page.goBack();
-  await expect(page).toHaveURL(url);
+  await expect(page).toHaveURL(villageUrl);
   await page.goForward();
   await expect(page).toHaveURL(url + '#result');
   await expect(text(page, 'last.stock.value')).toHaveText('6개');
@@ -289,7 +299,7 @@ test('feedback on the confirmation button saves independently and never advances
   await select(page, '#feedback-editor [type="submit"]');
   const records = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), FEEDBACK_KEY);
   expect(records[0]).toMatchObject({
-    textId: 'season.review.confirm', context: { version: 'v0.3-B2', turn: 4, work: 'wait' },
+    textId: 'season.review.confirm', context: { version: 'v0.3-B3', turn: 4, work: 'wait' },
   });
   expect(await rawSave(page)).toBe(original);
   await expect(page).toHaveURL(url + '#review');
@@ -297,6 +307,7 @@ test('feedback on the confirmation button saves independently and never advances
 
 test('a protected save survives planning and confirmation until the player replaces it', async ({ page }) => {
   await start(page, '{broken');
+  await expect(page.locator('#storage-notice')).toBeVisible();
   await openPlace(page, 'farm');
   await select(page, '#work-farm');
   const plan = planWork(newGame(), 'farm');
@@ -313,5 +324,190 @@ test('a protected save survives planning and confirmation until the player repla
   await select(page, '#confirm-dialog [value="yes"]');
   await expect(page.locator('#save-dialog')).not.toBeVisible();
   await expect.poll(() => saved(page)).toEqual(b1Save);
+  await expect(page.locator('#storage-notice')).toBeHidden();
   await expect(text(page, 'last.stock.value')).toHaveText('14개');
+});
+
+test('entry, new game, browser history and continue preserve a reserved task', async ({ page, context }) => {
+  await entry(page);
+  expect(await rawSave(page)).toBeNull();
+  await expect(page.locator('#entry-continue')).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.skip')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+  await select(page, '#entry-new');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(page.locator('#view-title')).toBeFocused();
+  expect(await saved(page)).toEqual(newGame());
+
+  await openPlace(page, 'farm');
+  await select(page, '#work-farm');
+  const planned = await rawSave(page);
+  await returnToVillage(page);
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+  await expect(page.locator('#entry-new')).toBeFocused();
+  await expect(page.locator('#entry-continue')).toHaveClass(/\bprimary\b/);
+  await page.goForward();
+  await expect(page).toHaveURL(villageUrl);
+  await expect(text(page, 'plan.work')).toHaveText('농지 확대');
+  expect(await rawSave(page)).toBe(planned);
+
+  const reopened = await context.newPage();
+  await entry(reopened);
+  await expect(text(reopened, 'entry.save.summary')).toContainText('1년차 봄 · 3가구');
+  await select(reopened, '#entry-continue');
+  await expect(reopened).toHaveURL(villageUrl);
+  await expect(text(reopened, 'plan.work')).toHaveText('농지 확대');
+  expect(await rawSave(reopened)).toBe(planned);
+});
+
+test('starting over requires confirmation and a changed browser save survives a stale confirmation', async ({ page }) => {
+  const old = JSON.stringify(b1Save);
+  await entry(page, old);
+  await select(page, '#entry-new');
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await expect(page.locator('#confirm-dialog [value="cancel"]')).toBeFocused();
+  await select(page, '#confirm-dialog [value="cancel"]');
+  await expect(page.locator('#confirm-dialog')).toBeHidden();
+  await expect(page.locator('#entry-new')).toBeFocused();
+  expect(await rawSave(page)).toBe(old);
+
+  await select(page, '#entry-new');
+  const newer = advance(b1Save);
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(newer)]);
+  await select(page, '#confirm-yes');
+  await expect(text(page, 'entry.message')).toContainText('저장이 바뀌었습니다');
+  expect(await saved(page)).toEqual(newer);
+
+  await select(page, '#entry-new');
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  expect(await saved(page)).toEqual(newGame());
+
+  await openPlace(page, 'farm');
+  await select(page, '#work-farm');
+  await select(page, '#open-save');
+  await select(page, '[data-save="restart"]');
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  await expect(page.locator('#view-title')).toBeFocused();
+  expect(await saved(page)).toEqual(newGame());
+});
+
+async function chooseFile(page, raw) {
+  await page.locator('#import-file').setInputFiles({
+    name: 'settlement-v1.json', mimeType: 'application/json', buffer: Buffer.from(raw),
+  });
+}
+
+test('entry rejects a malformed file, then imports and exports a compatible v1 save', async ({ page }) => {
+  await entry(page);
+  await chooseFile(page, 'bad JSON');
+  await expect(text(page, 'entry.message')).toContainText('JSON');
+  expect(await rawSave(page)).toBeNull();
+
+  const chooser = page.waitForEvent('filechooser');
+  await select(page, '#entry-import');
+  await (await chooser).setFiles({
+    name: 'settlement-v1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(b1Save)),
+  });
+  await expect(page).toHaveURL(villageUrl);
+  expect(await saved(page)).toEqual(b1Save);
+
+  await select(page, '#open-save');
+  const download = page.waitForEvent('download');
+  await select(page, '[data-save="export"]');
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('little-kingdom-settlement-4.json');
+  expect(decodeSave(await readFile(await file.path(), 'utf8'))).toEqual(b1Save);
+});
+
+test('damaged storage stays intact without consent and a valid entry import repairs it', async ({ page }) => {
+  const damaged = '{broken';
+  await entry(page, damaged);
+  await expect(text(page, 'entry.save.damaged')).toBeVisible();
+  await expect(page.locator('#entry-continue')).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  expect(await rawSave(page)).toBe(damaged);
+  await select(page, '#entry-new');
+  await expect(text(page, 'save.confirm.detail')).toContainText('손상된');
+  await select(page, '#confirm-dialog [value="cancel"]');
+  expect(await rawSave(page)).toBe(damaged);
+
+  const raw = JSON.stringify(b1Save);
+  await chooseFile(page, raw);
+  await expect(page.locator('#confirm-dialog')).toBeVisible();
+  await select(page, '#confirm-dialog [value="cancel"]');
+  expect(await rawSave(page)).toBe(damaged);
+
+  await chooseFile(page, raw);
+  await select(page, '#confirm-yes');
+  await expect(page).toHaveURL(villageUrl);
+  expect(await saved(page)).toEqual(b1Save);
+  await expect(page.locator('#storage-notice')).toBeHidden();
+});
+
+test('next-season shortage matches the engine and repeated activation advances only once', async ({ page }) => {
+  const autumn = advance(advance(newGame()));
+  await start(page, JSON.stringify(autumn));
+  const next = forecast(autumn).next;
+  expect(next.shortage).toBeGreaterThan(0);
+  await review(page, autumn);
+  await expect(text(page, 'season.review.shortage')).toContainText(food(next.shortage) + '가 부족');
+  await expect(text(page, 'season.review.shortage')).toContainText('작업 없이');
+
+  await page.locator('#confirm-season').evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await expect(page).toHaveURL(url + '#result');
+  await expect(text(page, 'season.result.shortage')).toContainText(food(next.shortage) + '가 부족');
+  expect(await saved(page)).toEqual(advance(autumn));
+});
+
+test('back from review restores warehouse scroll and focus without rewriting the save', async ({ page }) => {
+  await start(page, JSON.stringify(b1Save));
+  await openPlace(page, 'store');
+  await page.locator('#advance').focus();
+  const scroll = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
+  });
+  if (test.info().project.use.hasTouch) expect(scroll).toBeGreaterThan(0);
+  const before = await rawSave(page);
+  await review(page, b1Save);
+  await page.goBack();
+  await expect(page).toHaveURL(url + '#store');
+  await expect(page.locator('#advance')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scroll);
+  expect(await rawSave(page)).toBe(before);
+});
+
+test('picking an entry action leaves game storage untouched and retains older feedback', async ({ page }) => {
+  await entry(page);
+  const old = {
+    id: 'legacy-note', textId: 'hero.guidance', region: '정착지 전경', original: '첫 겨울을 준비하세요.',
+    context: { version: 'v0.3-B2', season: '1년차 봄' }, note: '기존 문장 의견', createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [FEEDBACK_KEY, JSON.stringify([old])]);
+  await page.reload();
+  await select(page, '#open-feedback');
+  await select(page, '#feedback-pick');
+  if (test.info().project.name === 'desktop') {
+    await page.locator('#entry-new').focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await select(page, '#entry-new');
+  }
+  await expect(page.locator('#feedback-original')).toHaveText('새 게임');
+  await page.locator('#feedback-note').fill('진입 화면 문구 의견');
+  await select(page, '#feedback-editor [type="submit"]');
+  const records = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), FEEDBACK_KEY);
+  expect(records[0]).toEqual(old);
+  expect(records[1]).toMatchObject({ textId: 'entry.new', context: { version: 'v0.3-B3', season: '진입 화면' } });
+  expect(await rawSave(page)).toBeNull();
+  await expect(page).toHaveURL(url);
 });
