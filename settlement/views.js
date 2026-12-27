@@ -20,16 +20,17 @@ export const places = {
   record: ['계절 기록', '◷'],
 };
 
-const hamlet = '<img src="./assets/hamlet.webp" alt="" width="1600" height="533" fetchpriority="high">';
+const hamletImage = (src) => `<img src="${src}" alt="" width="1600" height="533" fetchpriority="high">`;
+const hamlet = hamletImage('./assets/hamlet.webp');
 
-export function entryView(save, canReturn) {
+export function entryView(save, canReturn, imagePath = './assets/hamlet.webp') {
   const game = save.game;
   const damaged = save.kind === 'damaged';
   const summary = game && `${seasonName(game.households ? game.turn : game.turn - 1)} · ${game.households ? homes(game.households) : '정착 종료'}`;
   const importButton = `<button class="button ${damaged && !canReturn ? 'primary' : 'quiet'}" type="button" id="entry-import" data-feedback-id="entry.import">저장 파일 불러오기</button>`;
   return `<section class="entry" aria-labelledby="view-title" data-feedback-region="진입 화면">
     <div class="landscape entry-landscape">
-      ${hamlet}
+      ${hamletImage(imagePath)}
       <div class="landscape-caption"><h1 id="view-title" tabindex="-1" data-feedback-id="entry.heading">정착지</h1></div>
     </div>
     <div class="panel entry-panel">

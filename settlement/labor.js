@@ -1,22 +1,22 @@
 import { getPopulation } from './population.js';
 
-const ACTIVITIES = {
-  farm: { ongoing: true },
-  gather: { ongoing: true, maxLabor: 2 },
-  log: { ongoing: true },
-  clearField: { ongoing: false, laborPerProject: 1 },
-  buildStorehouse: { ongoing: false, laborPerProject: 2 },
-  buildHouse: { ongoing: false, laborPerProject: 2 },
-};
+export const LABOR_ACTIVITIES = Object.freeze({
+  farm: Object.freeze({ ongoing: true }),
+  gather: Object.freeze({ ongoing: true, maxLabor: 2 }),
+  log: Object.freeze({ ongoing: true }),
+  clearField: Object.freeze({ ongoing: false, laborPerProject: 1 }),
+  buildStorehouse: Object.freeze({ ongoing: false, laborPerProject: 2 }),
+  buildHouse: Object.freeze({ ongoing: false, laborPerProject: 2 }),
+});
 
 function readAssignments(plan) {
   if (!plan || ![Object.prototype, null].includes(Object.getPrototypeOf(plan))) {
     throw new TypeError('A labor plan must map activity IDs to labor counts.');
   }
   return Reflect.ownKeys(plan).map((id) => {
-    if (!Object.hasOwn(ACTIVITIES, id)) throw new RangeError(`Unknown labor activity: ${String(id)}.`);
+    if (!Object.hasOwn(LABOR_ACTIVITIES, id)) throw new RangeError(`Unknown labor activity: ${String(id)}.`);
     const labor = plan[id];
-    const { maxLabor = Infinity, laborPerProject = 1 } = ACTIVITIES[id];
+    const { maxLabor = Infinity, laborPerProject = 1 } = LABOR_ACTIVITIES[id];
     if (!Number.isSafeInteger(labor) || labor < 0 || labor > maxLabor || labor % laborPerProject !== 0) {
       throw new RangeError(`Invalid labor count for ${id}.`);
     }
@@ -64,5 +64,5 @@ export function updateLaborPlan(context, plan, changes) {
 
 // At a season boundary, carry ongoing assignments forward and review them against the new context.
 export function carryLaborPlan(plan) {
-  return Object.fromEntries(readAssignments(plan).filter(([id, labor]) => labor > 0 && ACTIVITIES[id].ongoing));
+  return Object.fromEntries(readAssignments(plan).filter(([id, labor]) => labor > 0 && LABOR_ACTIVITIES[id].ongoing));
 }

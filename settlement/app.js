@@ -1,7 +1,13 @@
-import { advance, newGame, planWelcome, planWork, seasonName } from './game.js';
-import { decodeSave, MAX_SAVE_SIZE, SAVE_KEY } from './storage.js';
+import * as legacyGame from './game.js';
+import * as legacyStorage from './storage.js';
 import { setupFeedback } from './feedback.js';
-import { entryView, places, villageView, welcomeCancellation } from './views.js';
+import * as legacyViews from './views.js';
+
+const economy = document.documentElement.dataset.edition === 'economy' ? await import('./economy/edition.js') : null;
+const { advance, newGame, planWelcome, planWork } = economy?.game ?? legacyGame;
+const { decodeSave, MAX_SAVE_SIZE, SAVE_KEY } = economy?.storage ?? legacyStorage;
+const { entryView, places, villageView, welcomeCancellation } = economy?.views ?? legacyViews;
+const { seasonName } = legacyGame;
 
 const main = document.querySelector('#main');
 const openSave = document.querySelector('#open-save');
@@ -15,7 +21,7 @@ const input = document.querySelector('#import-file');
 const viewPositions = new Map();
 const entryUrl = location.pathname + location.search;
 const villageUrl = entryUrl + '#village';
-const version = 'v0.3-B3-R1';
+const version = economy ? 'v0.3-C-II' : 'v0.3-B3-R1';
 const saveChangedMessage = '다른 탭에서 브라우저 저장이 바뀌었습니다. 저장을 다시 확인해 주세요.';
 
 let entrySave = readBrowserSave();
@@ -97,6 +103,15 @@ function currentPlace() {
 
 function syncSaveNotice() {
   storageNotice.hidden = place === 'entry' || !storagePaused;
+  if (economy) {
+    if (state && storagePaused) window.addEventListener('beforeunload', protectUnsavedPlay);
+    else window.removeEventListener('beforeunload', protectUnsavedPlay);
+  }
+}
+
+function protectUnsavedPlay(event) {
+  event.preventDefault();
+  event.returnValue = true;
 }
 
 function render() {
@@ -106,6 +121,7 @@ function render() {
   main.innerHTML = atEntry
     ? entryView(entrySave, Boolean(state && (storagePaused || entrySave.raw !== baseline)))
     : villageView(state, place, welcomeCancelled);
+  if (!atEntry) economy?.views.mountEditor(main, state, applyEconomyPlan);
 }
 
 function renderFocus(id, scroll = 0) {
@@ -245,6 +261,16 @@ main.addEventListener('change', (event) => {
   autoSave();
 });
 
+function applyEconomyPlan(planned) {
+  if (planned === state) return;
+  const previewOpen = main.querySelector('.economy-preview').open;
+  welcomeCancelled = state.welcome && !planned.welcome;
+  state = planned;
+  renderFocus('draft-budget', window.scrollY);
+  main.querySelector('.economy-preview').open = previewOpen;
+  if (autoSave() && welcomeCancelled) announce(welcomeCancellation);
+}
+
 main.addEventListener('click', (event) => {
   const link = event.target.closest('[data-place]');
   if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
@@ -277,7 +303,9 @@ main.addEventListener('click', (event) => {
   } else if (button.id === 'advance') {
     showPlace('review', { back: true, focusId: button.id });
   } else if (button.id === 'confirm-season' && place === 'review' && state.households) {
-    state = advance(state);
+    const next = advance(state);
+    if (next === state) return;
+    state = next;
     welcomeCancelled = false;
     showPlace('result', { replace: true });
     autoSave();
@@ -322,7 +350,7 @@ function exportSave() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `little-kingdom-settlement-${state.turn}.json`;
+  link.download = `little-kingdom-settlement${economy ? '-v2' : ''}-${state.turn}.json`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -400,9 +428,11 @@ setupFeedback({
     const last = region === '지난 계절 결산';
     const turn = last ? Math.max(0, game.turn - 1) : game.turn;
     return {
-      version, turn, season: seasonName(turn), work: last ? game.last?.work : game.work,
+      version, turn, season: seasonName(turn),
+      work: economy ? economy.views.workSummary(last ? game.last?.plan ?? {} : game.plan) : last ? game.last?.work : game.work,
       households: game.households, food: game.food, fields: game.fields, homes: game.homes,
       welcome: game.welcome, hunger: game.hunger, villageReached: game.villageReached,
+      ...(economy ? { wood: game.wood, availableLabor: game.availableLabor } : {}),
     };
   },
 });
